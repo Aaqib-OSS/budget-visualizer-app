@@ -4,6 +4,7 @@ import { invalidateAfterTransactionUpdate } from '@api/queryInvalidation'
 import type { BudgetCategoryState, Transaction, TransactionPatch } from '@types'
 import mutateTransaction from '@api/hooks/transactions/mutateTransaction'
 import mutatePendingTransaction from '@api/hooks/transactions/mutatePendingTransaction'
+import { createIsMounted } from '@utils/createIsMounted'
 import { getBudgetCategory, initBudgetState } from './transactionEditFormUtils'
 
 export function useTransactionEditForm(props: {
@@ -45,6 +46,8 @@ export function useTransactionEditForm(props: {
 
   const regMut = mutateTransaction()
   const pendMut = mutatePendingTransaction()
+  // `onClose` is `history.back()` on the edit page; skip it if the user has already left.
+  const isMounted = createIsMounted()
 
   const saveTransaction = () => {
     const budgetCategory = getBudgetCategory(budgetState)
@@ -53,7 +56,9 @@ export function useTransactionEditForm(props: {
       // The pending endpoint takes a single category name and nothing else.
       if (typeof budgetCategory !== 'string' || !budgetCategory.trim()) return
       void pendMut.mutate({ pendingTransactionId: props.pendingTransactionId, budgetCategory }).then(
-        () => props.onClose(),
+        () => {
+          if (isMounted()) props.onClose()
+        },
         () => {},
       )
     } else {
@@ -67,8 +72,9 @@ export function useTransactionEditForm(props: {
       }
       void regMut.mutate({ transaction: patch }).then(
         () => {
+          // The cache refresh runs either way; only the close/navigation is skipped.
           void invalidateAfterTransactionUpdate(queryClient, { transactionId: id })
-          props.onClose()
+          if (isMounted()) props.onClose()
         },
         () => {},
       )

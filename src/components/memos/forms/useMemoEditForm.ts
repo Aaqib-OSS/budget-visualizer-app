@@ -1,6 +1,7 @@
 import { createMemo, createStore, untrack } from 'solid-js'
 import useTimeframeTypeAndValue from '@composables/useTimeframeTypeAndValue'
 import mutateMemo from '@api/hooks/memos/mutateMemo'
+import { createIsMounted } from '@utils/createIsMounted'
 import type { Memo } from '@types'
 import { buildMemoUpdateInput, memoToFormState, type MemoEditFormState } from './memoEditFormUtils'
 
@@ -22,13 +23,17 @@ export function useMemoEditForm(props: { memo: Memo; onSuccess?: () => void; dat
   )
 
   const mutation = mutateMemo()
+  // `onSuccess` navigates (MemoEditPage); skip it if the user has already left.
+  const isMounted = createIsMounted()
   const { timeFrame, selectedValue } = useTimeframeTypeAndValue()
 
   function save() {
     const name = form.name.trim()
     if (!name) return
     void mutation.mutate(buildMemoUpdateInput(form, name)).then(
-      () => props.onSuccess?.(),
+      () => {
+        if (isMounted()) props.onSuccess?.()
+      },
       () => {},
     )
   }

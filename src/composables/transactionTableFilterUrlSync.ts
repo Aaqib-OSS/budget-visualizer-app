@@ -185,14 +185,6 @@ export function useTransactionTableFilterUrlSync(): void {
   )
 
   function syncUrlFromStore() {
-    console.log(
-      JSON.stringify({
-        vm: transactionsState.viewMode,
-        y: transactionsState.selectedYear,
-        search: loc.search,
-        hydratingFromUrl,
-      }),
-    )
     if (hydratingFromUrl) return
     const sp = new URLSearchParams(loc.search)
     for (const key of TRANSACTION_TABLE_FILTER_URL_PARAMS) sp.delete(key)
