@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import solid from 'vite-plugin-solid'
-import { tsconfigPathAliases } from './aliases.node'
+import { tsconfigPathAliases } from './aliases.node.ts'
 
 const LAMBDA_DEV_URL = 'http://127.0.0.1:3000'
 const API_GATEWAY_FALLBACK = 'https://a4j9exec83.execute-api.us-east-1.amazonaws.com/Prod'
