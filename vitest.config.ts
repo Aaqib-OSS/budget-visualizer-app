@@ -1,6 +1,6 @@
 import solid from '@solidjs/vite-plugin'
 import { defineConfig } from 'vitest/config'
-import { tsconfigPathAliases } from './aliases.node'
+import { tsconfigPathAliases } from './aliases.node.ts'
 
 export default defineConfig({
   plugins: [solid()],
