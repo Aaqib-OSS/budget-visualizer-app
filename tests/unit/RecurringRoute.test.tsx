@@ -1,4 +1,4 @@
-import { render, screen } from '@solidjs/testing-library'
+import { cleanup, render, screen } from '@solidjs/testing-library'
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAuthState } from '@stores/authStore'
@@ -18,6 +18,12 @@ describe('/budget-visualizer/recurring route', () => {
     window.history.pushState({}, '', '/budget-visualizer/recurring')
   })
   afterEach(() => {
+    // Unmount first. This hook runs before the global cleanup() in vitest-setup,
+    // so logging out with <App> still mounted fires BudgetVisualizer's guard,
+    // which navigates to /login and starts the lazy Login import. That import
+    // can still be loading when the file's environment tears down, failing the
+    // run with EnvironmentTeardownError. ObservabilityRoute.test does the same.
+    cleanup()
     setAuthState('isUserAuthenticated', false)
     window.history.pushState({}, '', '/')
   })
