@@ -1,8 +1,11 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@components/ui/card'
 import BudgetCategorySummaries from '@components/transactions/charts/BudgetCategorySummaries'
+import BudgetCategoryTitleSelect from '@components/transactions/charts/BudgetCategoryTitleSelect'
+import useBudgetCategorySummary from '@api/hooks/budgetCategories/useBudgetCategorySummary'
+import { setSelectedBudgetCategory } from '@stores/transactionsStore'
 import DailyIntervalLineChart from '@components/transactions/charts/DailyIntervalLineChart/DailyIntervalLineChart'
 import type { BudgetCategoryColorHelpers } from '@composables/budgetCategoryColors'
-import type { Accessor } from 'solid-js'
+import { createSignal, type Accessor } from 'solid-js'
 import type { Timeframe } from '@types'
 
 export default function TransactionsTableChartsRow(props: {
@@ -11,6 +14,13 @@ export default function TransactionsTableChartsRow(props: {
   chartDate: Accessor<string>
   categoryColors: Accessor<BudgetCategoryColorHelpers>
 }) {
+  // Same key as the query inside BudgetCategorySummaries, so TanStack shares one fetch.
+  const summaryQuery = useBudgetCategorySummary(
+    () => props.chartTimeFrame,
+    () => props.chartDate(),
+  )
+  const [selectedCategory, setSelectedCategory] = createSignal('')
+
   return (
     <div class="grid gap-6 md:grid-cols-2">
       <Card class="gap-0 justify-between h-[420px] overflow-hidden">
@@ -24,13 +34,25 @@ export default function TransactionsTableChartsRow(props: {
 
       <Card class="flex h-[420px] flex-col gap-0 overflow-hidden">
         <CardHeader class="shrink-0 px-4 pb-0 pt-3">
-          <CardTitle>Spending by Category</CardTitle>
+          <CardTitle class="min-w-0">
+            <BudgetCategoryTitleSelect
+              rows={summaryQuery.data ?? []}
+              value={selectedCategory()}
+              onChange={(category) => {
+                setSelectedCategory(category)
+                setSelectedBudgetCategory(category)
+              }}
+              dataTestId="transactions-budget-category-title-select"
+            />
+          </CardTitle>
         </CardHeader>
         <CardContent class="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2 pt-0">
           <BudgetCategorySummaries
             timeFrame={props.chartTimeFrame}
             date={props.chartDate}
             categoryColors={props.categoryColors}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
             dataTestId="transactions-budget-summaries"
           />
         </CardContent>
