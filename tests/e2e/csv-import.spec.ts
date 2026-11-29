@@ -127,4 +127,83 @@ test.describe('CSV import', () => {
     await expect(dataImportPage.errorTitle).toHaveText("Filename doesn't match the expected pattern")
     expect(created).toBe(false)
   })
+
+  test('uploads every file of a multi-file selection, one after another', async ({
+    page,
+    dataImportPage,
+  }) => {
+    const puts: string[] = []
+    const creates: unknown[] = []
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && req.url().endsWith('/api/v1/transactions/csv'))
+        creates.push(req.postDataJSON())
+    })
+    await page.route(`${CSV_UPLOAD_ORIGIN}/**`, async (route) => {
+      if (route.request().method() === 'PUT') puts.push(new URL(route.request().url()).pathname)
+      await fulfillPresignedPut(route)
+    })
+
+    await dataImportPage.goto()
+    await dataImportPage.chooseFiles([
+      { name: '2025_02.csv', contents: CSV },
+      { name: '2025_03.csv', contents: CSV, mimeType: 'text/plain' },
+    ])
+
+    await expect(dataImportPage.successTitle).toHaveText('2 files uploaded')
+    await expect(dataImportPage.resultFilenames).toHaveText(['2025_02.csv', '2025_03.csv'])
+    await expect(dataImportPage.resultStatuses).toHaveText(['Uploaded', 'Uploaded'])
+    expect(creates).toEqual([
+      { filename: '2025_02.csv', contentType: 'text/csv' },
+      { filename: '2025_03.csv', contentType: 'text/csv' },
+    ])
+    expect(puts).toEqual(['/imports/e2e-user/2025_02.csv', '/imports/e2e-user/2025_03.csv'])
+  })
+
+  test('uploads the valid files of a batch and reports the rejected ones', async ({
+    page,
+    dataImportPage,
+  }) => {
+    const created: string[] = []
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && req.url().endsWith('/api/v1/transactions/csv')) {
+        created.push((req.postDataJSON() as { filename: string }).filename)
+      }
+    })
+    await page.route(`${CSV_UPLOAD_ORIGIN}/**`, fulfillPresignedPut)
+
+    await dataImportPage.goto()
+    await dataImportPage.chooseFiles([
+      { name: 'bank-export.csv', contents: CSV },
+      { name: '2025_04.csv', contents: CSV },
+      { name: 'notes.txt', contents: 'hello', mimeType: 'text/plain' },
+    ])
+
+    await expect(dataImportPage.successTitle).toHaveText('1 of 3 files uploaded')
+    await expect(dataImportPage.resultStatuses).toHaveText(['Rejected', 'Uploaded', 'Rejected'])
+    await expect(dataImportPage.resultRows.nth(0)).toContainText(
+      "Filename doesn't match the expected pattern",
+    )
+    await expect(dataImportPage.resultRows.nth(2)).toContainText("That doesn't look like a CSV")
+    expect(created).toEqual(['2025_04.csv'])
+  })
+
+  test('reports a failed upload in a batch and still uploads the rest', async ({ page, dataImportPage }) => {
+    await page.route(`${CSV_UPLOAD_ORIGIN}/**`, async (route) => {
+      const failing = route.request().url().includes('/2025_05.csv')
+      if (failing && route.request().method() === 'PUT') {
+        await route.fulfill({ status: 403, headers: { 'Access-Control-Allow-Origin': '*' } })
+        return
+      }
+      await fulfillPresignedPut(route)
+    })
+
+    await dataImportPage.goto()
+    await dataImportPage.chooseFiles([
+      { name: '2025_05.csv', contents: CSV },
+      { name: '2025_06.csv', contents: CSV },
+    ])
+
+    await expect(dataImportPage.successTitle).toHaveText('1 of 2 files uploaded')
+    await expect(dataImportPage.resultStatuses).toHaveText(['Failed', 'Uploaded'])
+  })
 })
