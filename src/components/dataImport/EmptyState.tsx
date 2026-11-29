@@ -12,13 +12,13 @@ function RulePill(props: { children: JSX.Element }): JSX.Element {
   )
 }
 
-export default function EmptyState(props: { onFileChosen: (file: File) => void }): JSX.Element {
+export default function EmptyState(props: { onFilesChosen: (files: File[]) => void }): JSX.Element {
   const [isDragging, setIsDragging] = createSignal(false)
   let inputRef: HTMLInputElement | undefined
 
   const handleFiles = (files: FileList | null) => {
-    const file = files?.[0]
-    if (file) props.onFileChosen(file)
+    const chosen = Array.from(files ?? [])
+    if (chosen.length > 0) props.onFilesChosen(chosen)
   }
 
   const openPicker = () => inputRef?.click()
@@ -49,7 +49,7 @@ export default function EmptyState(props: { onFileChosen: (file: File) => void }
         <div class="mb-[18px] flex h-[60px] w-[60px] items-center justify-center rounded-2xl bg-brand/10 text-brand">
           <Icon name="upload" size={26} stroke={1.8} />
         </div>
-        <div class="text-[19px] font-semibold tracking-tight">Drop your CSV file here</div>
+        <div class="text-[19px] font-semibold tracking-tight">Drop your CSV files here</div>
         <div class="mt-1.5 max-w-[420px] text-sm text-muted-foreground">
           Name it for the statement month, for example <span class="font-mono tabular-nums">2026_04.csv</span>
           .
@@ -62,7 +62,7 @@ export default function EmptyState(props: { onFileChosen: (file: File) => void }
           </RulePill>
           <RulePill>
             <Icon name="check" size={13} stroke={2} />
-            Up to 10 MB
+            Up to 10 MB each
           </RulePill>
           <RulePill>
             <Icon name="check" size={13} stroke={2} />
@@ -77,6 +77,7 @@ export default function EmptyState(props: { onFileChosen: (file: File) => void }
         <input
           ref={(el) => (inputRef = el)}
           type="file"
+          multiple
           accept=".csv,text/csv,application/vnd.ms-excel"
           class="hidden"
           data-testid="data-import-file-input"

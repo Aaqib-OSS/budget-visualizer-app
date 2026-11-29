@@ -1,14 +1,13 @@
 import { createSignal, Match, Switch } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { extractApiErrorMessage } from '@api/extractApiErrorMessage'
 import { useCreateCsvImport } from '@api/hooks/transactions/useCreateCsvImport'
 import EmptyState from '@components/dataImport/EmptyState'
 import ErrorState from '@components/dataImport/ErrorState'
 import SuccessState from '@components/dataImport/SuccessState'
 import UploadingState from '@components/dataImport/UploadingState'
-import { isValidImportFilename } from '@components/dataImport/helpers/isValidImportFilename'
-import type { JSX } from '@solidjs/web'
-
-const MAX_FILE_BYTES = 10 * 1_000 * 1_000
+import { REJECTION_COPY, type ImportFileResult } from '@components/dataImport/helpers/importFileResult'
+import { validateImportFile } from '@components/dataImport/helpers/validateImportFile'
 
 // resourceQuerier accepts only text/csv and application/vnd.ms-excel, and signs
 // the presigned PUT with whatever we send, so `file.type` (often text/plain,
@@ -17,48 +16,73 @@ const UPLOAD_CONTENT_TYPE = 'text/csv'
 
 type ViewState =
   | { kind: 'empty' }
-  | { kind: 'uploading'; file: File }
-  | { kind: 'success'; filename: string }
-  | { kind: 'error-wrong-type'; file: File }
-  | { kind: 'error-too-large'; file: File }
-  | { kind: 'error-bad-name'; file: File }
-  | { kind: 'error-upload-failed'; file: File; message: string }
+  // `position` / `total` count only the files that passed validation.
+  | { kind: 'uploading'; file: File; position: number; total: number }
+  | { kind: 'done'; results: ImportFileResult[] }
+
+/** The batch in progress: one slot per chosen file, filled as each settles. */
+type Batch = { files: File[]; results: (ImportFileResult | undefined)[] }
 
 export default function DataImportPage(): JSX.Element {
   const [view, setView] = createSignal<ViewState>({ kind: 'empty' })
   const { mutation, progress, reset, cancel } = useCreateCsvImport()
-  // Bump on each new upload (or cancel) so a stale promise can't update the view.
-  let activeUploadId = 0
+  // Bump on each new batch (or cancel) so a stale promise can't update the view.
+  let activeBatchId = 0
+  let batch: Batch | null = null
 
-  const startUpload = async (file: File) => {
-    // Validate on filename only — browsers report inconsistent MIME types for CSVs
-    // (text/csv, application/vnd.ms-excel, application/octet-stream, text/plain, ''),
-    // so requiring a specific type rejects valid files.
-    // The extension check stays case-insensitive: `2026_05.CSV` is a CSV, so it
-    // belongs under the bad-name error (rename to `.csv`), not wrong-type.
-    if (!file.name.toLowerCase().endsWith('.csv')) {
-      setView({ kind: 'error-wrong-type', file })
-      return
-    }
-    if (file.size > MAX_FILE_BYTES) {
-      setView({ kind: 'error-too-large', file })
-      return
-    }
-    if (!isValidImportFilename(file.name)) {
-      setView({ kind: 'error-bad-name', file })
-      return
+  const settledResults = (b: Batch): ImportFileResult[] =>
+    b.files.map((file, i) => b.results[i] ?? { file, status: 'cancelled' })
+
+  const startBatch = async (files: File[]) => {
+    const batchId = ++activeBatchId
+    const current: Batch = { files, results: files.map(() => undefined) }
+    batch = current
+
+    // Validate every file up front so one bad file never blocks the rest.
+    const queue: number[] = []
+    const queuedNames = new Set<string>()
+    files.forEach((file, i) => {
+      const reason = validateImportFile(file) ?? (queuedNames.has(file.name) ? 'duplicate' : null)
+      if (reason) {
+        current.results[i] = { file, status: 'rejected', reason }
+        return
+      }
+      queuedNames.add(file.name)
+      queue.push(i)
+    })
+
+    // One at a time: the ingest lambda runs with concurrency 1, and a single
+    // progress bar stays honest.
+    for (const [n, i] of queue.entries()) {
+      const file = files[i]
+      if (!file) continue
+      setView({ kind: 'uploading', file, position: n + 1, total: queue.length })
+      try {
+        await mutation.mutate({ file, contentType: UPLOAD_CONTENT_TYPE })
+        if (batchId !== activeBatchId) return
+        current.results[i] = { file, status: 'uploaded' }
+      } catch (err) {
+        if (batchId !== activeBatchId) return
+        current.results[i] = { file, status: 'failed', message: extractApiErrorMessage(err) }
+      }
     }
 
-    const uploadId = ++activeUploadId
-    setView({ kind: 'uploading', file })
-    try {
-      await mutation.mutate({ file, contentType: UPLOAD_CONTENT_TYPE })
-      if (uploadId !== activeUploadId) return
-      setView({ kind: 'success', filename: file.name })
-    } catch (err) {
-      if (uploadId !== activeUploadId) return
-      const message = extractApiErrorMessage(err)
-      setView({ kind: 'error-upload-failed', file, message })
+    batch = null
+    setView({ kind: 'done', results: settledResults(current) })
+  }
+
+  const cancelBatch = () => {
+    // Invalidate the in-flight batch's token so its late rejection is ignored.
+    activeBatchId++
+    cancel()
+    const cancelled = batch
+    batch = null
+    // A single file goes back to the picker, as before; a batch shows what
+    // already happened and marks the rest cancelled.
+    if (cancelled && cancelled.files.length > 1) {
+      setView({ kind: 'done', results: settledResults(cancelled) })
+    } else {
+      setView({ kind: 'empty' })
     }
   }
 
@@ -67,16 +91,24 @@ export default function DataImportPage(): JSX.Element {
     setView({ kind: 'empty' })
   }
 
+  /** A lone file that didn't upload keeps its dedicated error card. */
+  const singleFailure = (): Exclude<ImportFileResult, { status: 'uploaded' }> | null => {
+    const v = view()
+    if (v.kind !== 'done' || v.results.length !== 1) return null
+    const [only] = v.results
+    return only && only.status !== 'uploaded' ? only : null
+  }
+
   const subtitle = () => {
-    switch (view().kind) {
+    const v = view()
+    switch (v.kind) {
       case 'uploading':
-        return 'Uploading your file…'
-      case 'success':
-        return 'Your transactions are on their way in.'
+        return v.total > 1 ? 'Uploading your files…' : 'Uploading your file…'
       case 'empty':
-        return 'Upload a CSV export from your bank to add transactions to your budget.'
-      default:
-        return 'We couldn’t import this file.'
+        return 'Upload CSV exports from your bank to add transactions to your budget.'
+      case 'done':
+        if (v.results.some((r) => r.status === 'uploaded')) return 'Your transactions are on their way in.'
+        return v.results.length > 1 ? 'We couldn’t import these files.' : 'We couldn’t import this file.'
     }
   }
 
@@ -89,7 +121,7 @@ export default function DataImportPage(): JSX.Element {
 
       <Switch>
         <Match when={view().kind === 'empty'}>
-          <EmptyState onFileChosen={(file) => void startUpload(file)} />
+          <EmptyState onFilesChosen={(files) => void startBatch(files)} />
         </Match>
         <Match when={view().kind === 'uploading'}>
           {(() => {
@@ -97,77 +129,36 @@ export default function DataImportPage(): JSX.Element {
             return (
               <UploadingState
                 file={v.file}
+                position={v.position}
+                total={v.total}
                 progress={progress}
-                onCancel={() => {
-                  // Invalidate the in-flight upload's token so its late rejection is ignored.
-                  activeUploadId++
-                  cancel()
-                  setView({ kind: 'empty' })
-                }}
+                onCancel={cancelBatch}
               />
             )
           })()}
         </Match>
-        <Match when={view().kind === 'success'}>
-          {(() => {
-            const v = view() as Extract<ViewState, { kind: 'success' }>
-            return <SuccessState filename={v.filename} onImportAnother={goEmpty} />
-          })()}
-        </Match>
-        <Match when={view().kind === 'error-wrong-type'}>
-          {(() => {
-            const v = view() as Extract<ViewState, { kind: 'error-wrong-type' }>
+        {/* Keyed: the callback reads the failure once, so it re-runs for a new one. */}
+        <Match when={singleFailure()} keyed>
+          {(f) => {
+            const copy =
+              f.status === 'rejected'
+                ? REJECTION_COPY[f.reason]
+                : { title: 'Upload failed', body: f.status === 'failed' ? f.message : 'Upload cancelled.' }
             return (
               <ErrorState
-                title="That doesn't look like a CSV"
-                body="We can only import CSV files. Save your bank export as .csv and try again."
-                file={v.file}
+                title={copy.title}
+                body={copy.body}
+                file={f.file}
                 onChooseAnother={goEmpty}
                 onCancel={goEmpty}
               />
             )
-          })()}
+          }}
         </Match>
-        <Match when={view().kind === 'error-too-large'}>
+        <Match when={view().kind === 'done'}>
           {(() => {
-            const v = view() as Extract<ViewState, { kind: 'error-too-large' }>
-            return (
-              <ErrorState
-                title="This file is too large"
-                body="Files must be under 10 MB. Split your CSV into smaller files — one per month works well."
-                file={v.file}
-                onChooseAnother={goEmpty}
-                onCancel={goEmpty}
-              />
-            )
-          })()}
-        </Match>
-        <Match when={view().kind === 'error-bad-name'}>
-          {(() => {
-            const v = view() as Extract<ViewState, { kind: 'error-bad-name' }>
-            return (
-              <ErrorState
-                title="Filename doesn't match the expected pattern"
-                body="The bucket-to-DB lambda expects YYYY_MM.csv (e.g. 2026_05.csv). Rename the file and try again."
-                file={v.file}
-                onChooseAnother={goEmpty}
-                onCancel={goEmpty}
-              />
-            )
-          })()}
-        </Match>
-        <Match when={view().kind === 'error-upload-failed'}>
-          {(() => {
-            const v = view() as Extract<ViewState, { kind: 'error-upload-failed' }>
-            return (
-              <ErrorState
-                title="Upload failed"
-                body={v.message}
-                file={v.file}
-                onChooseAnother={goEmpty}
-                onCancel={goEmpty}
-              />
-            )
+            const v = view() as Extract<ViewState, { kind: 'done' }>
+            return <SuccessState results={v.results} onImportAnother={goEmpty} />
           })()}
         </Match>
       </Switch>

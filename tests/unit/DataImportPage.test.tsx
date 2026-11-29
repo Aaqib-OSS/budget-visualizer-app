@@ -23,17 +23,8 @@ vi.mock('@components/dataImport/RecentImportsList', () => ({
   default: () => <div data-testid="recent-imports-stub" />,
 }))
 
-// SuccessState navigates with @solidjs/router; avoid the Router dependency by stubbing.
-vi.mock('@components/dataImport/SuccessState', () => ({
-  default: (props: { filename: string; onImportAnother: () => void }) => (
-    <div data-testid="data-import-success-card">
-      <span data-testid="success-filename">{props.filename}</span>
-      <button data-testid="data-import-another-button" onClick={() => props.onImportAnother()}>
-        Import another file
-      </button>
-    </div>
-  ),
-}))
+// SuccessState navigates with @solidjs/router; render the real card against the router stub.
+vi.mock('@solidjs/router', async () => (await import('../setup/mockRouter')).mockRouterModule())
 
 const { default: DataImportPage } = await import('@components/dataImport/DataImportPage')
 
@@ -43,10 +34,35 @@ function makeFile(name: string, sizeBytes: number, type = 'text/csv'): File {
   return file
 }
 
-function dropFile(file: File) {
+function dropFiles(...files: File[]) {
   const dropZone = screen.getByTestId('data-import-drop-zone')
-  const dataTransfer = { files: [file] } as unknown as DataTransfer
+  const dataTransfer = { files } as unknown as DataTransfer
   fireEvent.drop(dropZone, { dataTransfer })
+}
+
+const dropFile = (file: File) => dropFiles(file)
+
+/** [filename, status, detail] for each row of the batch summary. */
+function resultRows(): [string, string, string][] {
+  return screen
+    .getAllByTestId('data-import-result-row')
+    .map((row) => [
+      within(row).getByTestId('data-import-result-filename').textContent ?? '',
+      within(row).getByTestId('data-import-result-status').textContent ?? '',
+      within(row).queryByTestId('data-import-result-detail')?.textContent ?? '',
+    ])
+}
+
+/** A mutate whose calls stay pending until the test settles them, in call order. */
+function deferredUploads() {
+  const pending: { file: File; resolve: (v: unknown) => void; reject: (e: unknown) => void }[] = []
+  mutateMock.mockImplementation(
+    ({ file }) =>
+      new Promise((resolve, reject) => {
+        pending.push({ file, resolve, reject })
+      }),
+  )
+  return pending
 }
 
 describe('DataImportPage', () => {
@@ -261,6 +277,157 @@ describe('DataImportPage', () => {
       })
 
       fireEvent.click(screen.getByTestId('data-import-another-button'))
+      expect(screen.getByTestId('data-import-drop-zone')).toBeInTheDocument()
+      expect(resetMock).toHaveBeenCalled()
+    })
+  })
+
+  describe('multiple files', () => {
+    it('lets the picker choose several files', () => {
+      render(() => <DataImportPage />)
+      expect(screen.getByTestId('data-import-file-input')).toHaveAttribute('multiple')
+    })
+
+    it('uploads every chosen file through the picker, one after another', async () => {
+      mutateMock.mockResolvedValue(null)
+      render(() => <DataImportPage />)
+      const a = makeFile('2026_04.csv', 1024)
+      const b = makeFile('2026_05.csv', 1024)
+      fireEvent.change(screen.getByTestId('data-import-file-input'), { target: { files: [a, b] } })
+
+      await waitFor(() => {
+        expect(screen.getByTestId('data-import-success-title')).toHaveTextContent('2 files uploaded')
+      })
+      expect(mutateMock.mock.calls.map(([v]) => v)).toEqual([
+        { file: a, contentType: 'text/csv' },
+        { file: b, contentType: 'text/csv' },
+      ])
+      expect(resultRows()).toEqual([
+        ['2026_04.csv', 'Uploaded', ''],
+        ['2026_05.csv', 'Uploaded', ''],
+      ])
+    })
+
+    it('waits for each upload to finish before starting the next, showing queue position', async () => {
+      const pending = deferredUploads()
+      render(() => <DataImportPage />)
+      dropFiles(makeFile('2026_04.csv', 1024), makeFile('2026_05.csv', 1024), makeFile('2026_06.csv', 1024))
+
+      await waitFor(() =>
+        expect(screen.getByTestId('data-import-queue-position')).toHaveTextContent('1 of 3'),
+      )
+      expect(pending.map((p) => p.file.name)).toEqual(['2026_04.csv'])
+      expect(screen.getByText('2026_04.csv')).toBeInTheDocument()
+
+      pending[0]!.resolve(null)
+      await waitFor(() =>
+        expect(screen.getByTestId('data-import-queue-position')).toHaveTextContent('2 of 3'),
+      )
+      expect(pending.map((p) => p.file.name)).toEqual(['2026_04.csv', '2026_05.csv'])
+      expect(screen.getByText('2026_05.csv')).toBeInTheDocument()
+    })
+
+    it('validates each file on its own and still uploads the valid ones', async () => {
+      mutateMock.mockResolvedValue(null)
+      render(() => <DataImportPage />)
+      const good = makeFile('2026_05.csv', 1024)
+      dropFiles(
+        makeFile('notes.txt', 10, 'text/plain'),
+        good,
+        makeFile('2026_06.csv', 10 * 1_000 * 1_000 + 1),
+        makeFile('export.csv', 1024),
+      )
+
+      await waitFor(() => {
+        expect(screen.getByTestId('data-import-success-title')).toHaveTextContent('1 of 4 files uploaded')
+      })
+      expect(mutateMock).toHaveBeenCalledExactlyOnceWith({ file: good, contentType: 'text/csv' })
+      expect(resultRows()).toEqual([
+        ['notes.txt', 'Rejected', "That doesn't look like a CSV"],
+        ['2026_05.csv', 'Uploaded', ''],
+        ['2026_06.csv', 'Rejected', 'This file is too large'],
+        ['export.csv', 'Rejected', "Filename doesn't match the expected pattern"],
+      ])
+    })
+
+    it('keeps going after a failed upload and reports its error', async () => {
+      mutateMock.mockImplementation(({ file }) =>
+        file.name === '2026_04.csv' ? Promise.reject(new Error('S3 PUT failed')) : Promise.resolve(null),
+      )
+      render(() => <DataImportPage />)
+      dropFiles(makeFile('2026_04.csv', 1024), makeFile('2026_05.csv', 1024))
+
+      await waitFor(() => {
+        expect(screen.getByTestId('data-import-success-title')).toHaveTextContent('1 of 2 files uploaded')
+      })
+      expect(mutateMock).toHaveBeenCalledTimes(2)
+      expect(resultRows()).toEqual([
+        ['2026_04.csv', 'Failed', 'S3 PUT failed'],
+        ['2026_05.csv', 'Uploaded', ''],
+      ])
+    })
+
+    it('rejects a second file with the same name instead of overwriting the first', async () => {
+      mutateMock.mockResolvedValue(null)
+      render(() => <DataImportPage />)
+      const first = makeFile('2026_05.csv', 1024)
+      dropFiles(first, makeFile('2026_05.csv', 2048))
+
+      await waitFor(() => {
+        expect(screen.getByTestId('data-import-success-title')).toHaveTextContent('1 of 2 files uploaded')
+      })
+      expect(mutateMock).toHaveBeenCalledExactlyOnceWith({ file: first, contentType: 'text/csv' })
+      expect(resultRows()[1]).toEqual(['2026_05.csv', 'Rejected', 'Same name as another file in this batch'])
+    })
+
+    it('lists every file when none of the batch is valid, without calling the API', async () => {
+      render(() => <DataImportPage />)
+      dropFiles(makeFile('a.txt', 10, 'text/plain'), makeFile('export.csv', 10))
+
+      await waitFor(() => {
+        expect(screen.getByTestId('data-import-success-title')).toHaveTextContent('No files were uploaded')
+      })
+      expect(mutateMock).not.toHaveBeenCalled()
+      expect(resultRows().map(([name, status]) => [name, status])).toEqual([
+        ['a.txt', 'Rejected'],
+        ['export.csv', 'Rejected'],
+      ])
+    })
+
+    it('cancel stops the rest of the queue and reports what already happened', async () => {
+      const pending = deferredUploads()
+      render(() => <DataImportPage />)
+      dropFiles(makeFile('2026_04.csv', 1024), makeFile('2026_05.csv', 1024), makeFile('2026_06.csv', 1024))
+
+      await waitFor(() => expect(pending).toHaveLength(1))
+      pending[0]!.resolve(null)
+      await waitFor(() => expect(pending).toHaveLength(2))
+
+      fireEvent.click(screen.getByTestId('data-import-cancel-button'))
+      expect(cancelMock).toHaveBeenCalledOnce()
+      pending[1]!.reject(new DOMException('canceled', 'AbortError'))
+
+      await waitFor(() => {
+        expect(screen.getByTestId('data-import-success-title')).toHaveTextContent('1 of 3 files uploaded')
+      })
+      // Let the aborted upload's rejection settle; it must not start the third file.
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(pending).toHaveLength(2)
+      expect(resultRows().map(([name, status]) => [name, status])).toEqual([
+        ['2026_04.csv', 'Uploaded'],
+        ['2026_05.csv', 'Cancelled'],
+        ['2026_06.csv', 'Cancelled'],
+      ])
+    })
+
+    it('Import more files from the summary returns to the empty state', async () => {
+      mutateMock.mockResolvedValue(null)
+      render(() => <DataImportPage />)
+      dropFiles(makeFile('2026_04.csv', 1024), makeFile('2026_05.csv', 1024))
+
+      await waitFor(() => expect(screen.getByTestId('data-import-results')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { name: 'Import more files' }))
       expect(screen.getByTestId('data-import-drop-zone')).toBeInTheDocument()
       expect(resetMock).toHaveBeenCalled()
     })
