@@ -1,5 +1,5 @@
 import type { Accessor } from 'solid-js'
-import { createEffect, createSignal, Show } from 'solid-js'
+import { createEffect, Show } from 'solid-js'
 import type { BudgetCategoryColorHelpers } from '@composables/budgetCategoryColors'
 import useBudgetCategorySummary from '@api/hooks/budgetCategories/useBudgetCategorySummary'
 import useHistoricalSummaryForBudgetCategory from '@api/hooks/budgetCategories/useHistoricalSummaryForBudgetCategory'
@@ -12,6 +12,7 @@ import BudgetCategoryTreemap from './BudgetCategoryTreemap'
 import type { JSX } from '@solidjs/web'
 import { settledData } from '@api/helpers/settledData'
 import { queryFlag } from '@api/helpers/queryFlag'
+import { budgetCategorySummaryKey } from './budgetCategorySummaryKey'
 
 export default function BudgetCategorySummaries(props: {
   timeFrame: Timeframe
@@ -19,23 +20,24 @@ export default function BudgetCategorySummaries(props: {
   date: () => string
   /** Same object as transaction row category pills for matching treemap colors. */
   categoryColors: Accessor<BudgetCategoryColorHelpers>
+  /** Category whose history is charted; owned by the card so its title dropdown can drive it. */
+  selectedCategory: Accessor<string>
+  onSelectCategory: (category: string) => void
   dataTestId?: string
 }): JSX.Element | null {
   const summaryQuery = useBudgetCategorySummary(
     () => props.timeFrame,
     () => props.date(),
   )
-  const [selectedCategory, setSelectedCategory] = createSignal('')
+  const selectedCategory = () => props.selectedCategory()
+  const setSelectedCategory = (name: string) => props.onSelectCategory(name)
 
   const rows = () => settledData(summaryQuery) ?? []
 
   createEffect(
     () => {
       const top = rows().find((r) => r.parent_id === null && Math.abs(r.total_amount_debit) > 0)
-      return {
-        name: top?.full_path || top?.budget_category || top?.category_name || '',
-        selected: selectedCategory(),
-      }
+      return { name: top ? budgetCategorySummaryKey(top) : '', selected: selectedCategory() }
     },
     ({ name, selected }) => {
       if (name && !selected) setSelectedCategory(name)
@@ -75,7 +77,7 @@ export default function BudgetCategorySummaries(props: {
             date={props.date()}
             dataTestId={`${id()}-treemap`}
             onCellClick={(cat) => {
-              const n = cat.full_path || cat.budget_category || cat.category_name
+              const n = budgetCategorySummaryKey(cat)
               if (n) {
                 setSelectedCategory(n)
                 setSelectedBudgetCategory(n)
@@ -84,7 +86,7 @@ export default function BudgetCategorySummaries(props: {
           />
         </div>
         <div class="flex min-h-0 min-w-0 flex-col border-t border-border pt-2 lg:border-t-0 lg:border-l lg:pl-3 lg:pt-0">
-          <p class="text-foreground text-center mb-2 text-sm">Historical — {selectedCategory() || '—'}</p>
+          <p class="text-muted-foreground text-center mb-2 text-sm">Historical</p>
           <ApiErrorAlert
             error={historicalQuery.isError && historicalQuery.error}
             title="Could not load category history"

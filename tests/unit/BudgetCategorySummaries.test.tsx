@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library'
-import { flush } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetCategorySummary, SummaryTypeBase } from '@types'
 import { clearAllFilters, transactionsState } from '@stores/transactionsStore'
@@ -52,9 +52,19 @@ function row(
 }
 
 function setup(date = '03-2026') {
-  render(() => (
-    <BudgetCategorySummaries timeFrame="month" date={() => date} categoryColors={() => ({}) as never} />
-  ))
+  const [selected, setSelected] = createSignal('')
+  render(() => {
+    return (
+      <BudgetCategorySummaries
+        timeFrame="month"
+        date={() => date}
+        categoryColors={() => ({}) as never}
+        selectedCategory={selected}
+        onSelectCategory={setSelected}
+      />
+    )
+  })
+  return selected
 }
 
 describe('BudgetCategorySummaries', () => {
@@ -72,16 +82,16 @@ describe('BudgetCategorySummaries', () => {
   })
 
   it('shows the treemap loading, then selects the top spending root category', () => {
-    setup()
+    const selected = setup()
     expect(screen.getByTestId('treemap')).toHaveAttribute('data-loading', 'true')
-    expect(screen.getByText('Historical — —')).toBeInTheDocument()
+    expect(selected()).toBe('')
     setSummary({
       isPending: false,
       isLoading: false,
       data: [row('Empty', 'Empty', 0), row('Groceries', 'Food - Groceries', 50, 1), row('Food', 'Food', 120)],
     })
     expect(screen.getByTestId('treemap')).toHaveAttribute('data-rows', '3')
-    expect(screen.getByText('Historical — Food')).toBeInTheDocument()
+    expect(selected()).toBe('Food')
   })
 
   it('shows the history skeleton while it loads, then the line chart', () => {
@@ -97,9 +107,9 @@ describe('BudgetCategorySummaries', () => {
   })
 
   it('a treemap click selects the category and filters the table by it', () => {
-    setup()
+    const selected = setup()
     fireEvent.click(screen.getByTestId('cell'))
-    expect(screen.getByText('Historical — Housing - Rent')).toBeInTheDocument()
+    expect(selected()).toBe('Housing - Rent')
     expect(transactionsState.selectedBudgetCategory).toBe('Housing - Rent')
   })
 
