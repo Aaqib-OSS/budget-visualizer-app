@@ -1,4 +1,4 @@
-import type { Accessor, JSX } from 'solid-js'
+import { Show, type Accessor, type JSX } from 'solid-js'
 import CsvGlyph from '@components/dataImport/CsvGlyph'
 import Icon from '@components/dataImport/Icon'
 import { Button } from '@components/ui/button'
@@ -7,6 +7,9 @@ import { formatBytes } from '@utils/formatBytes'
 
 export default function UploadingState(props: {
   file: File
+  /** 1-based place of `file` in the upload queue, and the queue's length. */
+  position?: number
+  total?: number
   progress: Accessor<number>
   onCancel: () => void
 }): JSX.Element {
@@ -41,7 +44,15 @@ export default function UploadingState(props: {
       </div>
 
       <div class="mb-2 flex items-baseline justify-between">
-        <span class="text-sm text-muted-foreground">Uploading&hellip;</span>
+        <span class="text-sm text-muted-foreground">
+          <Show when={(props.total ?? 1) > 1} fallback={<>Uploading&hellip;</>}>
+            Uploading file{' '}
+            <span class="tabular-nums" data-testid="data-import-queue-position">
+              {props.position} of {props.total}
+            </span>
+            &hellip;
+          </Show>
+        </span>
         <span
           class="font-mono text-sm font-semibold tabular-nums text-foreground"
           data-testid="data-import-progress-pct"
