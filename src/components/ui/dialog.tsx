@@ -21,10 +21,7 @@ function DialogClose(props: DialogPrimitive.DialogCloseButtonProps & { class?: s
   return <DialogPrimitive.CloseButton data-slot="dialog-close" class={props.class} {...rest} />
 }
 
-type DialogOverlayProps = DialogPrimitive.DialogOverlayProps & {
-  class?: string
-  onClick?: (e: MouseEvent) => void
-}
+type DialogOverlayProps = DialogPrimitive.DialogOverlayProps & { class?: string }
 
 function DialogOverlay(props: DialogOverlayProps) {
   const rest = omit(props, 'class')
@@ -44,44 +41,17 @@ type DialogContentProps = ParentProps<
   { class?: string } & Omit<DialogPrimitive.DialogContentProps, 'children'>
 >
 
-/**
- * Escape and outside clicks close the dialog here as well as in Kobalte.
- *
- * Kobalte 2.0.0-alpha.5's `DismissableLayer` registers itself in the layer stack
- * from an `onSettled` that runs before its element ref is committed under Solid
- * 2, so a dialog never becomes the top-most layer and Kobalte ignores both
- * Escape and outside pointer-downs. Closing through the dialog context is
- * idempotent, so this stays correct once Kobalte fixes it upstream, and can then
- * be removed.
- */
-function useDialogDismissFallback() {
-  const context = DialogPrimitive.useDialogContext()
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented) return
-    // An open combobox or listbox inside the dialog takes Escape for itself.
-    if ((e.target as Element | null)?.closest('[aria-expanded="true"]')) return
-    e.preventDefault()
-    context.close()
-  }
-  const onOverlayClick = (e: MouseEvent) => {
-    if (e.target === e.currentTarget) context.close()
-  }
-  return { onKeyDown, onOverlayClick }
-}
-
 function DialogContent(props: DialogContentProps) {
   const rest = omit(props, 'class', 'children')
-  const dismiss = useDialogDismissFallback()
   return (
     <DialogPortal>
-      <DialogOverlay onClick={dismiss.onOverlayClick} />
+      <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         class={cn(
           'bg-background data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg',
           props.class,
         )}
-        onKeyDown={dismiss.onKeyDown}
         {...rest}
       >
         {props.children}

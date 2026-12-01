@@ -26,16 +26,16 @@
     "build-storybook": "storybook build"
   },
   "dependencies": {
-    "@kobalte/core": "2.0.0-alpha.5",
+    "@kobalte/core": "^2.0.0",
     "@lucide/solid": "^1.77.0",
     "@solidjs/router": "^2.0.1",
-    "@solidjs/web": "^2.0.3",
+    "@solidjs/web": "^2.0.4",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/solid-query": "6.0.0-rc.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "d3": "^7.9.2",
-    "solid-js": "^2.0.3",
+    "solid-js": "^2.0.4",
     "tailwind-merge": "^3.7.1",
     "tailwindcss": "^4.3.5"
   },
