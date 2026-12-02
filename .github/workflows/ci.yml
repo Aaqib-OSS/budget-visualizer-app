@@ -134,8 +134,8 @@ jobs:
           retention-days: 14
 
   # Builds every story, catching indexer and runtime failures that `tsc -b` can't:
-  # .storybook/main.ts notes that indexing breaks on some CSF syntax, and
-  # storybook-solidjs-vite declares exact vite 7 peers while the repo is on vite 8.
+  # .storybook/main.ts notes that indexing breaks on some CSF syntax, and the
+  # community storybook-solidjs-vite framework lags core Storybook and Solid releases.
   #
   # Deliberately NOT a required status check, so a Storybook-only breakage is visible
   # without blocking merges. Making it required means updating the protection contexts
