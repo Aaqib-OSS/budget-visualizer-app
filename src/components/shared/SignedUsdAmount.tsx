@@ -15,7 +15,7 @@ export default function SignedUsdAmount(props: {
 }): JSX.Element {
   const sign = () => (props.variant === 'credit' ? '+' : '-')
   return (
-    <span class={`${signedUsdToneClass(props.variant)} ${props.class ?? ''}`}>
+    <span class={[signedUsdToneClass(props.variant), props.class]}>
       {sign()}
       {formatUsdAbs(props.value)}
     </span>

@@ -126,7 +126,10 @@ export default function BudgetCategoriesTreeSelect(props: {
           const v = e.currentTarget.value
           props.onChange(v || null)
         }}
-        class={`w-full p-2 rounded border border-input bg-background text-foreground ${props.filterable ? 'mt-0' : 'mt-1'}`}
+        class={[
+          'w-full p-2 rounded border border-input bg-background text-foreground',
+          props.filterable ? 'mt-0' : 'mt-1',
+        ]}
       >
         {clearable() ? (
           <option value="">{props.placeholder ?? 'Select a budget category'}</option>

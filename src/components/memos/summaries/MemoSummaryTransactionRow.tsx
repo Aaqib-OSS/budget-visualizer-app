@@ -16,7 +16,7 @@ export default function MemoSummaryTransactionRow(props: { row: Transaction }) {
 
   return (
     <div class="flex items-center gap-3 py-3 px-1">
-      <div class={`rounded-full p-1.5 ${isCredit() ? 'bg-positive-muted' : 'bg-negative-muted'}`}>
+      <div class={['rounded-full p-1.5', isCredit() ? 'bg-positive-muted' : 'bg-negative-muted']}>
         <Show when={isCredit()} fallback={<TrendingDownIcon class="size-4 text-negative" />}>
           <TrendingUpIcon class="size-4 text-positive" />
         </Show>

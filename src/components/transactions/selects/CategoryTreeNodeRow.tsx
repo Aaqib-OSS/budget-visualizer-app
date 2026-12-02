@@ -28,13 +28,14 @@ export default function CategoryTreeNodeRow(props: {
         data-highlight={String(isHighlighted())}
         style={{ 'padding-left': `${props.depth * 18 + 10}px` }}
         onMouseEnter={() => props.onHighlight(navIndex())}
-        class={`w-full flex items-center gap-1 py-1.5 pr-3 rounded-md text-sm transition-colors ${
+        class={[
+          'w-full flex items-center gap-1 py-1.5 pr-3 rounded-md text-sm transition-colors',
           isHighlighted()
             ? 'bg-accent text-accent-foreground'
             : isSelected()
               ? 'bg-primary/10 text-primary font-medium'
-              : 'text-foreground'
-        }`}
+              : 'text-foreground',
+        ]}
       >
         <BudgetCategoryTreeExpandToggle
           pathValue={props.node.value}

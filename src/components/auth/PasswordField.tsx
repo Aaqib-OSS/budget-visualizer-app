@@ -1,5 +1,6 @@
 import { Show } from 'solid-js'
 import { Lock, Eye, EyeOff, AlertCircle } from '@lucide/solid'
+import { cn } from '@utils/cn'
 
 export interface PasswordFieldProps {
   id: string
@@ -46,7 +47,10 @@ export function PasswordField(props: PasswordFieldProps) {
 
       <div class="relative">
         <Lock
-          class={`absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none transition-colors duration-200 ${iconColor()}`}
+          class={cn(
+            'absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none transition-colors duration-200',
+            iconColor(),
+          )}
         />
         <input
           id={props.id}

@@ -43,11 +43,7 @@ export default function RecurringAvatar(props: { memoName: string | null; avatar
           <img
             src={url()}
             alt=""
-            class={
-              imageLoaded()
-                ? 'absolute inset-0 size-full object-cover'
-                : 'absolute inset-0 size-full object-cover opacity-0'
-            }
+            class={['absolute inset-0 size-full object-cover', { 'opacity-0': !imageLoaded() }]}
             onLoad={() => setLoadedUrl(url())}
             onError={() => setFailedUrl(url())}
           />

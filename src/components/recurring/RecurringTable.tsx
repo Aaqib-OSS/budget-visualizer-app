@@ -63,7 +63,7 @@ function ConfidenceMeter(props: { confidence: number }) {
         aria-hidden="true"
         data-testid="recurring-table-confidence-meter"
         data-weak={String(weak())}
-        class={`block shrink-0 overflow-hidden rounded-full ${weak() ? 'text-caution' : 'text-primary'}`}
+        class={['block shrink-0 overflow-hidden rounded-full', weak() ? 'text-caution' : 'text-primary']}
       >
         <rect
           width="100%"

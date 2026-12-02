@@ -14,9 +14,10 @@ export default function TransactionsTableRowPrimaryColumn(props: {
   return (
     <div class="flex items-center gap-4 min-w-0">
       <div
-        class={`flex size-10 shrink-0 items-center justify-center rounded-full ${
-          props.isCredit() ? 'bg-positive-icon-wrap' : 'bg-negative-icon-wrap'
-        }`}
+        class={[
+          'flex size-10 shrink-0 items-center justify-center rounded-full',
+          props.isCredit() ? 'bg-positive-icon-wrap' : 'bg-negative-icon-wrap',
+        ]}
       >
         <Show when={props.isCredit()} fallback={<TrendingDownIcon class="size-4 text-negative" />}>
           <TrendingUpIcon class="size-4 text-positive" />

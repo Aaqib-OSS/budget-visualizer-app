@@ -251,7 +251,7 @@ export default function RecurringCategoryBreakdown(props: { series: RecurringSer
                     data-testid="recurring-breakdown-row"
                     data-category={row.category}
                   >
-                    <span aria-hidden="true" class={`size-3 shrink-0 rounded-sm ${row.style.swatch}`} />
+                    <span aria-hidden="true" class={['size-3 shrink-0 rounded-sm', row.style.swatch]} />
                     <span
                       class="text-foreground min-w-0 flex-1 truncate"
                       title={row.category}

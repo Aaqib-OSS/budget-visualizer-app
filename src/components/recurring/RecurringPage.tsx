@@ -194,11 +194,10 @@ export default function RecurringPage() {
         <section class="flex flex-col gap-2" aria-label="Summary">
           <RecurringStatCards series={series()} today={todayIso()} />
           <p
-            class={
-              isStale()
-                ? 'text-caution-foreground m-0 text-sm font-medium'
-                : 'text-muted-foreground m-0 text-xs'
-            }
+            class={[
+              'm-0',
+              isStale() ? 'text-caution-foreground text-sm font-medium' : 'text-muted-foreground text-xs',
+            ]}
             data-testid="recurring-snapshot-note"
             data-stale={String(isStale())}
           >

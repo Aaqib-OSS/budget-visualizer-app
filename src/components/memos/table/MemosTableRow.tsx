@@ -38,11 +38,12 @@ export default function MemosTableRow(props: {
           aria-label="Ambiguous"
           aria-pressed={row().ambiguous ? 'true' : 'false'}
           disabled={props.togglingAmbiguousId() === row().id}
-          class={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+          class={[
+            'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:brightness-95 dark:hover:brightness-110',
             row().ambiguous
-              ? 'bg-caution-muted text-caution-on-muted hover:brightness-95 dark:hover:brightness-110'
-              : 'bg-positive-muted text-positive-emphasis hover:brightness-95 dark:hover:brightness-110'
-          }`}
+              ? 'bg-caution-muted text-caution-on-muted'
+              : 'bg-positive-muted text-positive-emphasis',
+          ]}
           onClick={() => void props.onToggleAmbiguous(row())}
           data-testid={`ambiguous-toggle-${row().id}`}
         >

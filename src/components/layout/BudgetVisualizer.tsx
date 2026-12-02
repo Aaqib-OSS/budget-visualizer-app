@@ -110,11 +110,12 @@ export default function BudgetVisualizer(props: { children?: JSX.Element }) {
                             ? 'sidebar-admin-observability'
                             : undefined
                         }
-                        class={
+                        class={[
+                          'px-3 py-2.5 rounded-md no-underline',
                           loc.pathname === item.path
-                            ? 'px-3 py-2.5 rounded-md no-underline bg-brand text-brand-foreground'
-                            : 'px-3 py-2.5 rounded-md no-underline text-foreground hover:bg-accent'
-                        }
+                            ? 'bg-brand text-brand-foreground'
+                            : 'text-foreground hover:bg-accent',
+                        ]}
                       >
                         {item.title}
                       </a>

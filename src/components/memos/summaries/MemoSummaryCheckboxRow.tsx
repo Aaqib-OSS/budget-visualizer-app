@@ -23,7 +23,7 @@ export default function MemoSummaryCheckboxRow(props: {
         checked={props.checked}
         disabled={props.disabled}
         onChange={(e) => props.onChange(e.currentTarget.checked)}
-        class={`rounded border-border ${props.accentClass}`}
+        class={['rounded border-border', props.accentClass]}
       />
       <span>{props.label}</span>
       {props.trailing}

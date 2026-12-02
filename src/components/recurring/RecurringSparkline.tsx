@@ -103,7 +103,7 @@ export default function RecurringSparkline(props: { history: RecurringAmountPoin
       aria-label={describe(ordered())}
       data-testid="recurring-sparkline"
       data-direction={direction()}
-      class={`${DIRECTION_COLOUR[direction()]} shrink-0`}
+      class={[DIRECTION_COLOUR[direction()], 'shrink-0']}
     >
       <Show when={solidRun()}>
         {(run) => (

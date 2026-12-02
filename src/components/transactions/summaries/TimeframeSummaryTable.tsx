@@ -139,7 +139,10 @@ export default function TimeframeSummaryTable(props: {
                     <For each={sortedRows()}>
                       {(row, i) => (
                         <tr
-                          class={`border-b border-border/50 last:border-0 transition-colors hover:bg-accent/40 ${i() % 2 !== 0 ? 'bg-muted/20' : ''}`}
+                          class={[
+                            'border-b border-border/50 last:border-0 transition-colors hover:bg-accent/40',
+                            { 'bg-muted/20': i() % 2 !== 0 },
+                          ]}
                         >
                           <td class="px-3 py-1.5 max-w-[180px]">
                             <MemoCell memo={row.memo} dataTestId={props.memoLinkTestId} />

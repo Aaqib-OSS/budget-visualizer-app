@@ -38,7 +38,10 @@ export function PasswordStrengthIndicator(props: PasswordStrengthIndicatorProps)
           <div class="flex items-center justify-between">
             <span class="text-muted-foreground/70 text-xs">Strength</span>
             <span
-              class={`text-xs font-medium transition-colors duration-300 ${LABEL_COLORS[props.strength.level]}`}
+              class={[
+                'text-xs font-medium transition-colors duration-300',
+                LABEL_COLORS[props.strength.level],
+              ]}
             >
               {props.strength.label}
             </span>

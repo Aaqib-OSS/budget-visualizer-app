@@ -92,7 +92,7 @@ export default function TransactionTimeframeSelect<T>(
             if (v) props.onPick(v)
             else props.onClearFilters()
           }}
-          class={`w-full ${selectClasses(props.viewMode)}`}
+          class={['w-full', selectClasses(props.viewMode)]}
         >
           <option value="">Any</option>
           <For each={props.options()}>
