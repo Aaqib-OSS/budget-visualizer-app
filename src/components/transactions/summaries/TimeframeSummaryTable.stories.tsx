@@ -1,6 +1,6 @@
 import MemoryRouterShell from '@mocks/MemoryRouterShell'
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
-import { createMemo, createSignal } from 'solid-js'
+import { createMemo } from 'solid-js'
 import TimeframeSummaryTable, { type TimeframeSummaryRow } from './TimeframeSummaryTable'
 import type { JSX } from '@solidjs/web'
 
@@ -131,7 +131,7 @@ export const Loading: Story = {
 
 export const ErrorState: Story = {
   render: () => {
-    const [err] = createSignal(new Error('Network failed'))
+    const err = new Error('Network failed')
     const rows = createMemo((): TimeframeSummaryRow[] => [])
     return (
       <WithRouter>
@@ -144,7 +144,7 @@ export const ErrorState: Story = {
           memoLinkTestId="story-error-memo-link"
           rows={rows}
           isError={() => true}
-          error={err}
+          error={() => err}
           isLoading={() => false}
           isFetching={() => false}
           showTable={() => false}
