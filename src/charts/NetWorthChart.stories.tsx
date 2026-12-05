@@ -3,6 +3,12 @@ import type { NetWorthPoint } from '@types'
 import NetWorthChart from './NetWorthChart'
 
 /** Deterministic 120 days: a stale stretch, two new-account days, and a negative-net-worth stretch. */
+// Day index → accounts first seen that day.
+const NEW_ACCOUNTS_BY_DAY = new Map<number, number[]>([
+  [35, [3]],
+  [80, [4, 5]],
+])
+
 function generatePoints(days: number): NetWorthPoint[] {
   const base = Date.UTC(2026, 0, 1)
   return Array.from({ length: days }, (_, i) => {
@@ -16,7 +22,7 @@ function generatePoints(days: number): NetWorthPoint[] {
       liabilities,
       netWorth: assets - liabilities,
       staleAccountIds: (i >= 20 && i <= 27) || i === 90 ? [2] : [],
-      newAccountIds: i === 35 ? [3] : i === 80 ? [4, 5] : [],
+      newAccountIds: NEW_ACCOUNTS_BY_DAY.get(i) ?? [],
     }
   })
 }

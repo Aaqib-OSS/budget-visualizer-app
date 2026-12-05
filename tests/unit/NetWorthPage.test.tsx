@@ -124,7 +124,7 @@ describe('NetWorthPage', () => {
     ])
     renderPage()
     const list = await screen.findByTestId('net-worth-warnings')
-    expect(list).toHaveAttribute('role', 'status')
+    expect(screen.getByRole('status')).toBe(list)
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

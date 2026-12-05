@@ -35,11 +35,11 @@ function itemWarnings(accounts: FinancialAccount[]): string[] {
     if (a.latestBalanceDate && (!g.since || a.latestBalanceDate > g.since)) g.since = a.latestBalanceDate
     groups.set(key, g)
   }
-  return [...groups.values()].map(({ institution, code, since }) =>
-    code === 'ITEM_LOGIN_REQUIRED'
-      ? `${institution}: login needed${since ? ` (since ${since})` : ''}`
-      : `${institution}: sync failed (${code})`,
-  )
+  return [...groups.values()].map(({ institution, code, since }) => {
+    if (code !== 'ITEM_LOGIN_REQUIRED') return `${institution}: sync failed (${code})`
+    const sinceNote = since ? ` (since ${since})` : ''
+    return `${institution}: login needed${sinceNote}`
+  })
 }
 
 export default function NetWorthPage() {
@@ -72,8 +72,11 @@ export default function NetWorthPage() {
     return g.assets.length + g.debts.length + g.excluded.length > 0
   }
   const isPending = () => pointsQuery.isPending || accountsQuery.isPending
-  const error = () =>
-    pointsQuery.isError ? pointsQuery.error : accountsQuery.isError ? accountsQuery.error : null
+  const error = () => {
+    if (pointsQuery.isError) return pointsQuery.error
+    if (accountsQuery.isError) return accountsQuery.error
+    return null
+  }
 
   return (
     <div class="flex flex-col gap-6" data-testid="net-worth-page">
@@ -107,21 +110,23 @@ export default function NetWorthPage() {
       </Show>
 
       <Show when={isPending()}>
-        <div role="status" aria-busy="true" aria-label="Loading net worth" data-testid="net-worth-loading">
+        <output class="block" aria-busy="true" aria-label="Loading net worth" data-testid="net-worth-loading">
           <Skeleton class="h-64" />
-        </div>
+        </output>
       </Show>
 
       <Show when={warnings().length > 0}>
-        <ul class="m-0 flex list-none flex-col gap-1 p-0" data-testid="net-worth-warnings" role="status">
-          <For each={warnings()}>
-            {(w) => (
-              <li class="text-caution-foreground text-sm font-medium">
-                <span aria-hidden="true">⚠</span> {w}
-              </li>
-            )}
-          </For>
-        </ul>
+        <output class="block" data-testid="net-worth-warnings">
+          <ul class="m-0 flex list-none flex-col gap-1 p-0">
+            <For each={warnings()}>
+              {(w) => (
+                <li class="text-caution-foreground text-sm font-medium">
+                  <span aria-hidden="true">⚠</span> {w}
+                </li>
+              )}
+            </For>
+          </ul>
+        </output>
       </Show>
 
       {/* The chart needs only the points query, so a /financial-accounts failure does not hide it.
