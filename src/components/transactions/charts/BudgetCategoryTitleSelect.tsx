@@ -1,32 +1,25 @@
 import { createEffect, createMemo, For } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import type { BudgetCategorySummary } from '@types'
-import { budgetCategorySummaryKey } from './budgetCategorySummaryKey'
 
 /**
- * Card title for "Spending by Category": a dropdown of every category in the
- * period's summary. Picking one loads that category's data, exactly like
- * clicking its treemap cell.
+ * Card title for "Spending by Category": a dropdown of every budget category.
+ * Picking one charts that category's history next to the treemap.
  */
 export default function BudgetCategoryTitleSelect(props: {
-  rows: BudgetCategorySummary[]
+  /** Full category paths, in any order. */
+  categories: readonly string[]
   value: string
   onChange: (category: string) => void
   dataTestId?: string
 }): JSX.Element {
   let selectRef: HTMLSelectElement | undefined
 
+  // The default comes from the period's spending, so it may be a category the
+  // list doesn't carry (e.g. "Uncategorized"); keep it pickable.
   const options = createMemo(() => {
-    const seen = new Set<string>()
-    const keys: string[] = []
-    for (const row of props.rows) {
-      const key = budgetCategorySummaryKey(row)
-      if (key && !seen.has(key)) {
-        seen.add(key)
-        keys.push(key)
-      }
-    }
-    return keys.sort((a, b) => a.localeCompare(b))
+    const keys = new Set(props.categories.filter(Boolean))
+    if (props.value) keys.add(props.value)
+    return [...keys].sort((a, b) => a.localeCompare(b))
   })
 
   // A <select> doesn't re-apply `value` once async <option>s arrive.
