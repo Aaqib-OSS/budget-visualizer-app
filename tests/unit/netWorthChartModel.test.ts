@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NetWorthPoint } from '@types'
-import { buildNetWorthChartModel } from '@charts/netWorthChartModel'
+import { buildNetWorthChartModel, describeNetWorthDate } from '@charts/netWorthChartModel'
 
 const pt = (date: string, over: Partial<NetWorthPoint> = {}): NetWorthPoint => ({
   date,
@@ -63,5 +63,36 @@ describe('buildNetWorthChartModel', () => {
       '2026-03-08T00:00:00.000Z',
       '2026-11-01T00:00:00.000Z',
     ])
+  })
+})
+
+describe('describeNetWorthDate', () => {
+  const model = buildNetWorthChartModel([
+    pt('2026-03-01'),
+    pt('2026-03-02', { staleAccountIds: [1] }),
+    pt('2026-03-03', { staleAccountIds: [1], newAccountIds: [7, 8] }),
+    pt('2026-03-04'),
+  ])
+
+  it('reports the date and the three totals, with no extra lines on a plain day', () => {
+    expect(describeNetWorthDate(model, 0)).toEqual({
+      title: 'Mar 01, 2026',
+      lines: ['Net worth $600.00 · Assets $1,000.00 · Debts $400.00'],
+    })
+  })
+
+  it('adds the carried-forward line inside a stale range, including its last day', () => {
+    expect(describeNetWorthDate(model, 1)?.lines).toContain('Some balances carried forward')
+    expect(describeNetWorthDate(model, 2)?.lines).toContain('Some balances carried forward')
+    expect(describeNetWorthDate(model, 3)?.lines).not.toContain('Some balances carried forward')
+  })
+
+  it('adds the new-account line with the count on a marker day only', () => {
+    expect(describeNetWorthDate(model, 2)?.lines).toContain('New account linked (2)')
+    expect(describeNetWorthDate(model, 1)?.lines.join()).not.toContain('New account')
+  })
+
+  it('is null outside the series', () => {
+    expect(describeNetWorthDate(model, 9)).toBeNull()
   })
 })

@@ -13,11 +13,15 @@ export const CHART_TOOLTIP_CLASS =
 /** Pixel offset from the pointer, so the tooltip never sits under the cursor. */
 const POINTER_OFFSET = { x: 12, y: -12 }
 
-export function setChartTooltipContent(el: HTMLElement, title: string, detail: string): void {
+export function setChartTooltipContent(el: HTMLElement, title: string, detail: string | string[]): void {
   el.textContent = ''
   const strong = document.createElement('strong')
   strong.textContent = title
-  el.append(strong, document.createElement('br'), document.createTextNode(detail))
+  el.append(strong)
+  // An array is one line per entry; a string is a single line.
+  for (const line of Array.isArray(detail) ? detail : [detail]) {
+    el.append(document.createElement('br'), document.createTextNode(line))
+  }
 }
 
 /** Place the tooltip at `(left, top)` px within its offset parent and show it. */

@@ -1,12 +1,12 @@
 import * as d3 from 'd3'
-import { formatUsd, formatUsdCompact } from '@utils/formatUsd'
+import { formatUsdCompact } from '@utils/formatUsd'
 import {
   CHART_TOOLTIP_CLASS,
   hideChartTooltip,
   moveChartTooltipToPointer,
   setChartTooltipContent,
 } from './chartTooltip'
-import type { NetWorthChartModel, NetWorthDatum } from './netWorthChartModel'
+import { describeNetWorthDate, type NetWorthChartModel, type NetWorthDatum } from './netWorthChartModel'
 
 const DAY_MS = 86_400_000
 
@@ -57,13 +57,16 @@ export function createNetWorthChart(el: SVGSVGElement, model: NetWorthChartModel
     .attr('height', height + margin.top + margin.bottom)
     .append('g')
     .attr('transform', `translate(${margin.left},${margin.top})`)
+    // Everything drawn is inert (pointer-events is inherited); only the top-layer
+    // hover-capture rect below takes the pointer, so the readout works over the whole plot.
+    .style('pointer-events', 'none')
 
   const tooltip = parent
     .append('div')
     .attr('data-slot', 'chart-tooltip')
     .attr('class', CHART_TOOLTIP_CLASS)
     .node()!
-  const showTip = (event: MouseEvent, title: string, detail: string) => {
+  const showTip = (event: MouseEvent, title: string, detail: string[]) => {
     setChartTooltipContent(tooltip, title, detail)
     moveChartTooltipToPointer(tooltip, event, parentElement)
   }
@@ -157,8 +160,6 @@ export function createNetWorthChart(el: SVGSVGElement, model: NetWorthChartModel
     .attr('y', 0)
     .attr('height', height)
     .attr('fill', 'url(#net-worth-stale-hatch)')
-    .on('mousemove', (event: MouseEvent) => showTip(event, 'Some balances carried forward', ''))
-    .on('mouseleave', () => hideChartTooltip(tooltip))
 
   // Net worth line on top
   svg
@@ -177,7 +178,7 @@ export function createNetWorthChart(el: SVGSVGElement, model: NetWorthChartModel
         .curve(d3.curveMonotoneX),
     )
 
-  // New-account markers: dotted vertical lines, with a wider invisible hit target
+  // New-account markers: dotted vertical lines (their tooltip text comes from the hover-capture rect)
   const markers = svg
     .selectAll('.new-account-marker')
     .data(model.newAccountMarkers)
@@ -194,38 +195,21 @@ export function createNetWorthChart(el: SVGSVGElement, model: NetWorthChartModel
     .attr('stroke-width', 1.5)
     .attr('stroke-dasharray', '1 3')
     .attr('stroke-linecap', 'round')
-  markers
-    .append('rect')
-    .attr('x', (m) => x(m.date) - 4)
-    .attr('width', 8)
-    .attr('y', 0)
-    .attr('height', height)
-    .attr('fill', 'transparent')
-    .on('mousemove', (event: MouseEvent) => showTip(event, 'New account linked', ''))
-    .on('mouseleave', () => hideChartTooltip(tooltip))
 
   // Hover readout over the whole plot
+  // Single top-layer hover readout over the whole plot
   const bisect = d3.bisector<NetWorthDatum, Date>((d) => d.date).center
-  const fmtDay = d3.utcFormat('%b %d, %Y')
   svg
     .append('rect')
     .attr('class', 'hover-capture')
     .attr('width', width)
     .attr('height', height)
     .attr('fill', 'transparent')
-    .lower()
+    .style('pointer-events', 'all')
     .on('mousemove', (event: MouseEvent) => {
       const [px] = d3.pointer(event)
-      const i = bisect(model.netWorthLine, x.invert(px))
-      const nw = model.netWorthLine[i]
-      const a = model.assetsArea[i]
-      const dbt = model.debtsArea[i]
-      if (!nw || !a || !dbt) return
-      showTip(
-        event,
-        fmtDay(nw.date),
-        `Net worth ${formatUsd(nw.value)} · Assets ${formatUsd(a.value)} · Debts ${formatUsd(-dbt.value)}`,
-      )
+      const content = describeNetWorthDate(model, bisect(model.netWorthLine, x.invert(px)))
+      if (content) showTip(event, content.title, content.lines)
     })
     .on('mouseleave', () => hideChartTooltip(tooltip))
 

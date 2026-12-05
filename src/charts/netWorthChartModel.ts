@@ -1,4 +1,6 @@
+import * as d3 from 'd3'
 import type { NetWorthPoint } from '@types'
+import { formatUsd } from '@utils/formatUsd'
 
 export interface NetWorthDatum {
   date: Date
@@ -55,4 +57,31 @@ export function buildNetWorthChartModel(points: NetWorthPoint[]): NetWorthChartM
     }
   }
   return model
+}
+
+const fmtDay = d3.utcFormat('%b %d, %Y')
+
+/**
+ * What the hover tooltip says for the date at `index`: the date, the three totals, and a line
+ * for each flag that applies to that day (carried-forward balances, newly linked accounts).
+ * Null when `index` is outside the series.
+ */
+export function describeNetWorthDate(
+  model: NetWorthChartModel,
+  index: number,
+): { title: string; lines: string[] } | null {
+  const nw = model.netWorthLine[index]
+  const a = model.assetsArea[index]
+  const dbt = model.debtsArea[index]
+  if (!nw || !a || !dbt) return null
+  const t = nw.date.getTime()
+  const lines = [
+    `Net worth ${formatUsd(nw.value)} · Assets ${formatUsd(a.value)} · Debts ${formatUsd(-dbt.value)}`,
+  ]
+  if (model.staleRanges.some((r) => t >= r.start.getTime() && t <= r.end.getTime())) {
+    lines.push('Some balances carried forward')
+  }
+  const marker = model.newAccountMarkers.find((m) => m.date.getTime() === t)
+  if (marker) lines.push(`New account linked (${marker.count})`)
+  return { title: fmtDay(nw.date), lines }
 }
