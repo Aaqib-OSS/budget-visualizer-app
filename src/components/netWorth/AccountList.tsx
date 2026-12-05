@@ -2,12 +2,20 @@ import { For, Show } from 'solid-js'
 import type { FinancialAccount, Liability } from '@types'
 import { formatUsd } from '@utils/formatUsd'
 
+function balanceLabel(balance: number | null, isDebt: boolean): string {
+  if (balance === null) return '—'
+  if (!isDebt) return formatUsd(balance)
+  return balance < 0 ? `${formatUsd(Math.abs(balance))} credit` : formatUsd(balance)
+}
+
 /** One column of the net worth page: a titled list of accounts with balance and, where known, APR. */
 export default function AccountList(props: {
   title: string
   accounts: FinancialAccount[]
   liabilitiesByAccountId: ReadonlyMap<number, Liability>
   testId: string
+  /** Debts show what is owed unsigned; a negative debt balance (overpayment) is shown as a credit. */
+  isDebt?: boolean
 }) {
   return (
     <section class="flex flex-col gap-2" aria-label={props.title} data-testid={props.testId}>
@@ -31,7 +39,7 @@ export default function AccountList(props: {
                     </p>
                   </div>
                   <span class="text-foreground text-sm font-semibold tabular-nums">
-                    {a.latestBalance === null ? '—' : formatUsd(Math.abs(a.latestBalance))}
+                    {balanceLabel(a.latestBalance, props.isDebt === true)}
                   </span>
                 </li>
               )

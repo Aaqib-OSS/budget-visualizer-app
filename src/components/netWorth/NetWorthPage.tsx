@@ -22,6 +22,8 @@ function itemWarnings(accounts: FinancialAccount[]): string[] {
     if (a.itemStatus !== 'error') continue
     const code = a.itemError?.code ?? 'unknown'
     const institution = a.institutionName ?? 'Linked institution'
+    // Accounts carry no Item id, so two separate Items at one institution with the same error
+    // code collapse into a single row here.
     const key = `${institution}|${code}`
     if (seen.has(key)) continue
     const since = a.lastSyncedAt ? isoDatePart(a.lastSyncedAt) : null
@@ -137,6 +139,7 @@ export default function NetWorthPage() {
               accounts={groups().debts}
               liabilitiesByAccountId={liabilitiesByAccountId()}
               testId="net-worth-debts"
+              isDebt
             />
           </div>
           <Show when={groups().excluded.length > 0}>

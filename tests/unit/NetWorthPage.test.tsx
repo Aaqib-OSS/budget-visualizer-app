@@ -118,6 +118,32 @@ describe('NetWorthPage', () => {
     expect(screen.getByTestId('net-worth-account-1')).not.toHaveTextContent('$0')
     expect(screen.getByTestId('net-worth-account-3')).toHaveTextContent('19.9%')
     expect(screen.getByTestId('net-worth-not-counted')).toHaveTextContent('Euro Account')
+    expect(screen.getByTestId('net-worth-total')).toHaveTextContent('$1,500.00')
+    expect(screen.getByTestId('net-worth-chart-svg')).toBeInTheDocument()
     expect(screen.getByTestId('net-worth-change')).toHaveTextContent('▲ $500.00 since 30 days ago')
+  })
+
+  it('shows the empty state and no chart for accounts [] even when points exist', async () => {
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 0), point('2026-12-01', 0)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([])
+    const { container } = renderPage()
+    expect(await screen.findByText(/No linked accounts yet/)).toBeInTheDocument()
+    expect(container.querySelector('svg')).toBeNull()
+  })
+
+  it('keeps the sign on an overdrawn asset and marks a debt overpayment as a credit', async () => {
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([
+      acct(1, { name: 'Overdrawn', latestBalance: -50 }),
+      acct(2, { name: 'Overpaid Card', type: 'credit', latestBalance: -20 }),
+      acct(3, { name: 'Owed Card', type: 'credit', latestBalance: 75 }),
+    ])
+    renderPage()
+    await screen.findByText('Overdrawn')
+    expect(screen.getByTestId('net-worth-account-1')).toHaveTextContent('-$50.00')
+    expect(screen.getByTestId('net-worth-account-2')).toHaveTextContent('$20.00 credit')
+    expect(screen.getByTestId('net-worth-account-2')).not.toHaveTextContent('-$20.00')
+    expect(screen.getByTestId('net-worth-account-3')).toHaveTextContent('$75.00')
+    expect(screen.getByTestId('net-worth-account-3')).not.toHaveTextContent('credit')
   })
 })
