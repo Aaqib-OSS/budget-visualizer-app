@@ -1,0 +1,139 @@
+import type { Meta, StoryObj } from 'storybook-solidjs-vite'
+import { createNetWorthHandlers } from '@mocks/storybookNetWorthHandlers'
+import type { FinancialAccount, Liability, NetWorthPoint } from '@types'
+import NetWorthPage from './NetWorthPage'
+import { netWorthRange } from './netWorthPageUtils'
+
+const DAY_MS = 86_400_000
+
+/** 150 days ending today (New York), so the page's "last 365 days" request and the 30-day change both apply. */
+function generatePoints(days: number): NetWorthPoint[] {
+  const end = Date.parse(`${netWorthRange().to}T00:00:00Z`)
+  return Array.from({ length: days }, (_, i) => {
+    const date = new Date(end - (days - 1 - i) * DAY_MS).toISOString().slice(0, 10)
+    const assets = Math.round(18000 + i * 45 + Math.sin(i / 7) * 600)
+    const liabilities = Math.round(9000 - i * 8 + Math.cos(i / 9) * 300)
+    return {
+      date,
+      assets,
+      liabilities,
+      netWorth: assets - liabilities,
+      staleAccountIds: i >= 40 && i <= 46 ? [2] : [],
+      newAccountIds: i === 60 ? [3] : [],
+    }
+  })
+}
+
+const account = (id: number, over: Partial<FinancialAccount>): FinancialAccount => ({
+  id,
+  name: `Account ${id}`,
+  officialName: null,
+  mask: '0000',
+  type: 'depository',
+  subtype: null,
+  isoCurrencyCode: 'USD',
+  isActive: true,
+  closedOn: null,
+  latestBalance: 0,
+  latestBalanceDate: null,
+  institutionName: 'First Platypus Bank',
+  itemStatus: 'ok',
+  itemError: null,
+  lastSyncedAt: new Date(Date.now() - DAY_MS).toISOString(),
+  countsTowardNetWorth: true,
+  ...over,
+})
+
+const accounts: FinancialAccount[] = [
+  account(1, { name: 'Plaid Checking', mask: '0000', latestBalance: 4200.5 }),
+  account(2, {
+    name: 'Plaid Savings',
+    mask: '1111',
+    latestBalance: 12800,
+    institutionName: 'Tartan Bank',
+    itemStatus: 'error',
+    itemError: { code: 'ITEM_LOGIN_REQUIRED', message: 'the login details of this item have changed' },
+    lastSyncedAt: new Date(Date.now() - 18 * DAY_MS).toISOString(),
+  }),
+  account(3, { name: 'Brokerage', mask: '2222', type: 'investment', latestBalance: 3100 }),
+  // New account: no balance snapshot yet.
+  account(4, { name: 'New Checking', mask: '3333', latestBalance: null }),
+  account(5, { name: 'Plaid Credit Card', mask: '4444', type: 'credit', latestBalance: 410.25 }),
+  account(6, { name: 'Student Loan', mask: '5555', type: 'loan', latestBalance: 6200 }),
+  account(7, {
+    name: 'Euro Savings',
+    mask: '6666',
+    isoCurrencyCode: 'EUR',
+    countsTowardNetWorth: false,
+    latestBalance: 900,
+  }),
+  account(8, { name: 'Closed Account', isActive: false, closedOn: '2026-10-01', latestBalance: 0 }),
+]
+
+const liabilities: Liability[] = [
+  {
+    accountId: 5,
+    accountName: 'Plaid Credit Card',
+    kind: 'credit',
+    interestRatePercentage: 19.9,
+    minimumPaymentAmount: 25,
+    nextPaymentAmount: 25,
+    nextPaymentDueDate: null,
+    expectedPayoffDate: null,
+    payoffAmount: null,
+    loanTermMonths: null,
+    maturityDate: null,
+    originationPrincipalAmount: null,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    accountId: 6,
+    accountName: 'Student Loan',
+    kind: 'student',
+    interestRatePercentage: 5.25,
+    minimumPaymentAmount: 120,
+    nextPaymentAmount: 120,
+    nextPaymentDueDate: null,
+    expectedPayoffDate: null,
+    payoffAmount: null,
+    loanTermMonths: null,
+    maturityDate: null,
+    originationPrincipalAmount: null,
+    updatedAt: new Date().toISOString(),
+  },
+]
+
+const handlers = (
+  data: { points: NetWorthPoint[]; accounts: FinancialAccount[]; liabilities: Liability[] },
+  mode: 'ok' | 'loading' | 'error',
+) => ({ msw: { handlers: createNetWorthHandlers(data, { mode }) } })
+
+const meta = {
+  title: 'NetWorth/NetWorthPage',
+  component: NetWorthPage,
+  tags: ['autodocs'],
+  parameters: { layout: 'fullscreen' },
+} satisfies Meta<typeof NetWorthPage>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+/** 150 days of history; an Item needing login, a null balance, a EUR account under "Not counted". */
+export const Populated: Story = {
+  parameters: handlers({ points: generatePoints(150), accounts, liabilities }, 'ok'),
+}
+
+/** Nothing linked: the empty-state hint and no chart. */
+export const Empty: Story = {
+  parameters: handlers({ points: [], accounts: [], liabilities: [] }, 'ok'),
+}
+
+/** The requests never resolve. */
+export const Loading: Story = {
+  parameters: handlers({ points: [], accounts: [], liabilities: [] }, 'loading'),
+}
+
+/** The requests fail with a 500. */
+export const ErrorState: Story = {
+  parameters: handlers({ points: [], accounts: [], liabilities: [] }, 'error'),
+}

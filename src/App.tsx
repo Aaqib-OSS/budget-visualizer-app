@@ -18,6 +18,7 @@ const BudgetCategoriesPage = lazy(() => import('@components/budgetCategories/Bud
 const DataImportPage = lazy(() => import('@components/dataImport/DataImportPage'))
 const AccountSettingsPage = lazy(() => import('@components/settings/AccountSettingsPage'))
 const RecurringPage = lazy(() => import('@components/recurring/RecurringPage'))
+const NetWorthPage = lazy(() => import('@components/netWorth/NetWorthPage'))
 const PendingTransactionsTable = lazy(
   () => import('@components/transactions/pending/PendingTransactionsTable'),
 )
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="/memos/:memoId/summary" component={MemoSummaryPage} />
         <Route path="/memos/:memoId/edit" component={MemoEditPage} />
         <Route path="/recurring" component={RecurringPage} />
+        <Route path="/net-worth" component={NetWorthPage} />
         <Route path="/budget-categories" component={BudgetCategoriesPage} />
         <Route path="/transactions/csv" component={DataImportPage} />
         <Route path="/loan-calculator" component={LoanCalculator} />
