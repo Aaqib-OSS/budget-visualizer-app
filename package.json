@@ -48,7 +48,7 @@
     "@storybook/addon-mcp": "^11.0.1",
     "@storybook/addon-themes": "^11.0.1",
     "@tanstack/solid-query-devtools": "6.0.0-rc.6",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@types/d3": "^7.4.3",
     "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "5.1.2",
