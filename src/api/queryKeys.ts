@@ -113,6 +113,12 @@ export const queryKeys = {
     all: ['recurring'] as const,
     list: (f: RecurringFilters) => ['recurring', f] as const,
   },
+  netWorth: {
+    all: ['net-worth'] as const,
+    range: (from: string, to: string) => ['net-worth', from, to] as const,
+  },
+  financialAccounts: ['financial-accounts'] as const,
+  liabilities: ['liabilities'] as const,
   observability: {
     all: ['observability'] as const,
     metrics: (range: ObservabilityRange) => ['observability', 'metrics', range] as const,
