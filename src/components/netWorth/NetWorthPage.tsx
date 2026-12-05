@@ -11,30 +11,35 @@ import { Skeleton } from '@components/ui/skeleton'
 import { WarningTriangleIcon } from '@shared/icons'
 import type { FinancialAccount, Liability } from '@types'
 import { formatUsd, formatUsdAbs } from '@utils/formatUsd'
-import { isoDatePart } from '@utils/isoDatePart'
 import AccountList from './AccountList'
 import { changeSince, groupAccounts, netWorthRange } from './netWorthPageUtils'
 
-/** One warning per Item (not per account): the first errored account of each institution and code. */
+/**
+ * One warning per Item (not per account): one per institution and error code.
+ *
+ * "Since" is the latest `latestBalanceDate` in the group (the as-of date of the last successful
+ * snapshot, a New York calendar day), not `lastSyncedAt`: the backend also advances that for
+ * the error file the fetcher writes each day for a broken Item, so it would always read today.
+ */
 function itemWarnings(accounts: FinancialAccount[]): string[] {
-  const seen = new Map<string, string>()
+  // Accounts carry no Item id, so two separate Items at one institution with the same error
+  // code collapse into a single row here.
+  const groups = new Map<string, { institution: string; code: string; since: string | null }>()
   for (const a of accounts) {
     if (a.itemStatus !== 'error') continue
     const code = a.itemError?.code ?? 'unknown'
     const institution = a.institutionName ?? 'Linked institution'
-    // Accounts carry no Item id, so two separate Items at one institution with the same error
-    // code collapse into a single row here.
     const key = `${institution}|${code}`
-    if (seen.has(key)) continue
-    const since = a.lastSyncedAt ? isoDatePart(a.lastSyncedAt) : null
-    seen.set(
-      key,
-      code === 'ITEM_LOGIN_REQUIRED'
-        ? `⚠ ${institution}: login needed${since ? ` (since ${since})` : ''}`
-        : `⚠ ${institution}: sync failed (${code})`,
-    )
+    const g = groups.get(key) ?? { institution, code, since: null }
+    // YYYY-MM-DD strings sort chronologically.
+    if (a.latestBalanceDate && (!g.since || a.latestBalanceDate > g.since)) g.since = a.latestBalanceDate
+    groups.set(key, g)
   }
-  return [...seen.values()]
+  return [...groups.values()].map(({ institution, code, since }) =>
+    code === 'ITEM_LOGIN_REQUIRED'
+      ? `${institution}: login needed${since ? ` (since ${since})` : ''}`
+      : `${institution}: sync failed (${code})`,
+  )
 }
 
 export default function NetWorthPage() {
@@ -58,6 +63,8 @@ export default function NetWorthPage() {
   const liabilitiesByAccountId = createMemo(
     () => new Map<number, Liability>((liabilitiesQuery.data ?? []).map((l) => [l.accountId, l])),
   )
+  // The backend emits a continuous daily series, so when a base point exists it is exactly 30
+  // days back; that is why the label below can always say "30 days ago".
   const change = createMemo(() => changeSince(points(), 30))
   const latest = () => points().at(-1)
   const hasAccounts = () => {
@@ -82,7 +89,9 @@ export default function NetWorthPage() {
         <Show when={change()}>
           {(c) => (
             <p class="text-muted-foreground m-0 text-sm" data-testid="net-worth-change">
-              {c().amount >= 0 ? '▲' : '▼'} {formatUsdAbs(c().amount)} since 30 days ago
+              <span aria-hidden="true">{c().amount >= 0 ? '▲' : '▼'}</span>
+              <span class="sr-only">{c().amount >= 0 ? 'up' : 'down'}</span> {formatUsdAbs(c().amount)} since
+              30 days ago
             </p>
           )}
         </Show>
@@ -104,15 +113,21 @@ export default function NetWorthPage() {
       </Show>
 
       <Show when={warnings().length > 0}>
-        <ul class="m-0 flex list-none flex-col gap-1 p-0" data-testid="net-worth-warnings">
+        <ul class="m-0 flex list-none flex-col gap-1 p-0" data-testid="net-worth-warnings" role="status">
           <For each={warnings()}>
             {(w) => (
-              <li class="text-caution-foreground text-sm font-medium" role="alert">
-                {w}
+              <li class="text-caution-foreground text-sm font-medium">
+                <span aria-hidden="true">⚠</span> {w}
               </li>
             )}
           </For>
         </ul>
+      </Show>
+
+      {/* The chart needs only the points query, so a /financial-accounts failure does not hide it.
+          With accounts loaded and none present it stays hidden (empty state below). */}
+      <Show when={pointsQuery.isSuccess && points().length > 0 && (accountsQuery.isError || hasAccounts())}>
+        <NetWorthChart points={points()} dataTestId="net-worth-chart" />
       </Show>
 
       <Show when={accountsQuery.isSuccess && pointsQuery.isSuccess}>
@@ -124,9 +139,6 @@ export default function NetWorthPage() {
             </p>
           }
         >
-          <Show when={points().length > 0}>
-            <NetWorthChart points={points()} dataTestId="net-worth-chart" />
-          </Show>
           <div class="grid gap-6 md:grid-cols-2">
             <AccountList
               title="Assets"
@@ -134,13 +146,21 @@ export default function NetWorthPage() {
               liabilitiesByAccountId={liabilitiesByAccountId()}
               testId="net-worth-assets"
             />
-            <AccountList
-              title="Debts"
-              accounts={groups().debts}
-              liabilitiesByAccountId={liabilitiesByAccountId()}
-              testId="net-worth-debts"
-              isDebt
-            />
+            <div class="flex flex-col gap-2">
+              <AccountList
+                title="Debts"
+                accounts={groups().debts}
+                liabilitiesByAccountId={liabilitiesByAccountId()}
+                testId="net-worth-debts"
+                isDebt
+              />
+              {/* Non-blocking: the accounts still render, only the APRs are missing. */}
+              <Show when={liabilitiesQuery.isError}>
+                <p class="text-muted-foreground m-0 text-xs" data-testid="net-worth-liabilities-error">
+                  Interest rates unavailable
+                </p>
+              </Show>
+            </div>
           </div>
           <Show when={groups().excluded.length > 0}>
             <section data-testid="net-worth-not-counted" aria-label="Not counted">

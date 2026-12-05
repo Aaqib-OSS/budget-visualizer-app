@@ -14,7 +14,8 @@ vi.mock('@api/netWorth/fetchFinancialAccounts', () => ({
 }))
 vi.mock('@api/netWorth/fetchLiabilities', () => ({ fetchLiabilities: mocks.fetchLiabilities }))
 
-// jsdom has no ResizeObserver; the chart's size hook needs one. It never fires, so no svg is drawn.
+// jsdom has no ResizeObserver; the chart's size hook needs one. This stub never fires, so the chart
+// component mounts (its svg element exists) but createNetWorthChart never draws into it.
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -79,18 +80,73 @@ describe('NetWorthPage', () => {
         institutionName: 'First Bank',
         itemStatus: 'error',
         itemError: { code: 'ITEM_LOGIN_REQUIRED', message: 'login' },
-        lastSyncedAt: '2026-11-20T12:00:00Z',
+        latestBalanceDate: '2026-11-20',
+        lastSyncedAt: '2026-12-04T12:00:00Z',
       }),
       acct(2, {
         institutionName: 'First Bank',
         itemStatus: 'error',
         itemError: { code: 'ITEM_LOGIN_REQUIRED', message: 'login' },
-        lastSyncedAt: '2026-11-20T12:00:00Z',
+        latestBalanceDate: '2026-11-12',
+        lastSyncedAt: '2026-12-04T12:00:00Z',
       }),
     ])
     renderPage()
     const warnings = await screen.findAllByText(/First Bank: login needed \(since 2026-11-20\)/)
     expect(warnings).toHaveLength(1)
+    // lastSyncedAt is today (error files advance it daily), so it must not be the source.
+    expect(screen.queryByText(/2026-12-04/)).toBeNull()
+  })
+
+  it('omits "since" when no account of the Item has a balance date', async () => {
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([
+      acct(1, {
+        institutionName: 'First Bank',
+        itemStatus: 'error',
+        itemError: { code: 'ITEM_LOGIN_REQUIRED', message: 'login' },
+        latestBalanceDate: null,
+        lastSyncedAt: '2026-12-04T12:00:00Z',
+      }),
+    ])
+    renderPage()
+    const row = await screen.findByText(/First Bank: login needed/)
+    expect(row).not.toHaveTextContent('since')
+  })
+
+  it('announces warnings with one status list rather than an alert per row', async () => {
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([
+      acct(1, {
+        itemStatus: 'error',
+        itemError: { code: 'ITEM_LOGIN_REQUIRED', message: 'login' },
+      }),
+    ])
+    renderPage()
+    const list = await screen.findByTestId('net-worth-warnings')
+    expect(list).toHaveAttribute('role', 'status')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows a non-blocking note when /liabilities fails, and still lists the accounts', async () => {
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([
+      acct(3, { name: 'Visa', type: 'credit', latestBalance: 250 }),
+    ])
+    mocks.fetchLiabilities.mockRejectedValue(new Error('boom'))
+    renderPage()
+    expect(await screen.findByText('Interest rates unavailable')).toBeInTheDocument()
+    expect(screen.getByTestId('net-worth-account-3')).toBeInTheDocument()
+    expect(screen.queryByTestId('net-worth-load-error')).toBeNull()
+  })
+
+  it('still draws the chart when /financial-accounts fails', async () => {
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockRejectedValue(new Error('boom'))
+    renderPage()
+    expect(await screen.findByTestId('net-worth-load-error')).toBeInTheDocument()
+    expect(screen.getByTestId('net-worth-chart-svg')).toBeInTheDocument()
+    expect(screen.queryByTestId('net-worth-empty-state')).toBeNull()
   })
 
   it('shows the empty state and no chart when there are no accounts', async () => {
@@ -120,7 +176,7 @@ describe('NetWorthPage', () => {
     expect(screen.getByTestId('net-worth-not-counted')).toHaveTextContent('Euro Account')
     expect(screen.getByTestId('net-worth-total')).toHaveTextContent('$1,500.00')
     expect(screen.getByTestId('net-worth-chart-svg')).toBeInTheDocument()
-    expect(screen.getByTestId('net-worth-change')).toHaveTextContent('▲ $500.00 since 30 days ago')
+    expect(screen.getByTestId('net-worth-change')).toHaveTextContent('up $500.00 since 30 days ago')
   })
 
   it('shows the empty state and no chart for accounts [] even when points exist', async () => {

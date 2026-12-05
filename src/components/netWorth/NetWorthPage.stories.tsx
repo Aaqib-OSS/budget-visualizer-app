@@ -53,7 +53,10 @@ const accounts: FinancialAccount[] = [
     institutionName: 'Tartan Bank',
     itemStatus: 'error',
     itemError: { code: 'ITEM_LOGIN_REQUIRED', message: 'the login details of this item have changed' },
-    lastSyncedAt: new Date(Date.now() - 18 * DAY_MS).toISOString(),
+    // The last good snapshot is 18 days old; lastSyncedAt stays recent because the fetcher
+    // writes an error file for the broken Item every day.
+    latestBalanceDate: new Date(Date.now() - 18 * DAY_MS).toISOString().slice(0, 10),
+    lastSyncedAt: new Date(Date.now() - DAY_MS).toISOString(),
   }),
   account(3, { name: 'Brokerage', mask: '2222', type: 'investment', latestBalance: 3100 }),
   // New account: no balance snapshot yet.
