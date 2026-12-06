@@ -19,8 +19,6 @@ export function useImportPolling(
   opts: { intervalMs?: number; capMs?: number } = {},
 ): () => ImportStatus {
   const queryClient = useQueryClient()
-  const intervalMs = opts.intervalMs ?? 3000
-  const capMs = opts.capMs ?? 60_000
   const [status, setStatus] = createSignal<ImportStatus>('idle')
 
   createEffect(itemId, (id) => {
@@ -29,6 +27,9 @@ export function useImportPolling(
       return
     }
     setStatus('importing')
+    // Read per run, so getter-backed options (component props) apply to the next link.
+    const intervalMs = opts.intervalMs ?? 3000
+    const capMs = opts.capMs ?? 60_000
     let stopped = false
     let inFlight = false
 

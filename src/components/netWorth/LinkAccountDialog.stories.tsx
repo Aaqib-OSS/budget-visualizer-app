@@ -69,7 +69,37 @@ const fakeLinkExit = (o: OpenPlaidLinkOptions) => {
   return Promise.resolve()
 }
 
-function Harness(props: { openLink: (o: OpenPlaidLinkOptions) => Promise<void> }) {
+/**
+ * Stands in for Plaid Link and stays up until a button is pressed: a plain element on <body>,
+ * as Plaid's iframe is, so it shows the dialog's modal layer is out of the way.
+ */
+const fakeLinkManual = (o: OpenPlaidLinkOptions) => {
+  const frame = document.createElement('div')
+  frame.setAttribute('data-testid', 'fake-plaid-link')
+  frame.className =
+    'fixed inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-black/70 text-white text-sm'
+  frame.textContent = 'Plaid Link (stand-in)'
+  const button = (label: string, onClick: () => void) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'rounded-md border border-white/40 px-3 py-1.5'
+    b.textContent = label
+    b.addEventListener('click', () => {
+      frame.remove()
+      onClick()
+    })
+    frame.appendChild(b)
+  }
+  button('Finish sign-in', () => o.onSuccess('public-sandbox-story', 'ins_109508'))
+  button('Exit', () => o.onExit())
+  document.body.appendChild(frame)
+  return Promise.resolve()
+}
+
+function Harness(props: {
+  openLink: (o: OpenPlaidLinkOptions) => Promise<void>
+  importPolling?: { intervalMs?: number; capMs?: number }
+}) {
   const [open, setOpen] = createSignal(true)
   return (
     <div>
@@ -80,7 +110,12 @@ function Harness(props: { openLink: (o: OpenPlaidLinkOptions) => Promise<void> }
       >
         Link account
       </button>
-      <LinkAccountDialog open={open()} onOpenChange={setOpen} openLink={props.openLink} />
+      <LinkAccountDialog
+        open={open()}
+        onOpenChange={setOpen}
+        openLink={props.openLink}
+        importPolling={props.importPolling}
+      />
     </div>
   )
 }
@@ -118,6 +153,27 @@ export const Duplicate: Story = {
 export const ExpiredToken: Story = {
   parameters: { msw: { handlers: plaidHandlers({ kind: 'expired' }) } },
   render: () => <Harness openLink={fakeLinkSuccess} />,
+  play: pickAndContinue,
+}
+
+/** Plaid Link is open: the dialog is hidden so the (stand-in) Link frame takes clicks and focus. */
+export const Linking: Story = {
+  parameters: { msw: { handlers: plaidHandlers({ kind: 'duplicate' }) } },
+  render: () => <Harness openLink={fakeLinkManual} />,
+  play: pickAndContinue,
+}
+
+/** Linked and synced, but no account of the new Item appeared before the cap (3s here). */
+export const TimedOut: Story = {
+  parameters: {
+    msw: {
+      handlers: plaidHandlers({
+        kind: 'ok',
+        result: { itemId: 'item-new', institutionName: 'First Platypus Bank', synced: true },
+      }),
+    },
+  },
+  render: () => <Harness openLink={fakeLinkSuccess} importPolling={{ intervalMs: 1000, capMs: 3000 }} />,
   play: pickAndContinue,
 }
 

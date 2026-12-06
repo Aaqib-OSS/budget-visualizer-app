@@ -233,8 +233,8 @@ describe('LinkAccountDialog', () => {
 
     resolveToken('link-sandbox-token')
     await waitFor(() => expect(openLink).toHaveBeenCalledTimes(1))
-    // Plaid is open: a second Continue would destroy its handler, so it stays disabled.
-    expect(continueButton()).toBeDisabled()
+    // Plaid is open: the dialog (and its Continue) is gone until Plaid calls back.
+    await waitFor(() => expect(screen.queryByTestId('link-account-dialog')).toBeNull())
 
     api.exchangePublicToken.mockRejectedValueOnce(conflict409())
     linkOpts!.onSuccess('public-sandbox-4', null)
@@ -278,11 +278,58 @@ describe('LinkAccountDialog', () => {
     expect(await screen.findByText('Linked Tartan Bank. Its accounts are listed now.')).toBeInTheDocument()
   })
 
-  it('ignores a close request while Plaid is open', async () => {
+  it('hides the modal layer while Plaid is open and comes back at pick on exit', async () => {
     const { onOpenChange } = renderDialog()
-    await openPlaid()
+    await screen.findByTestId('link-account-dialog')
+    // Precondition: the open modal does lock pointer events on <body>.
+    expect(document.body.style.pointerEvents).toBe('none')
+
+    const link = await openPlaid()
+    await waitFor(() => expect(screen.queryByTestId('link-account-dialog')).toBeNull())
+    expect(document.body.style.pointerEvents).not.toBe('none')
+    // Kobalte closing the root this way must not count as the user closing the dialog.
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    link.onExit()
+    expect(await screen.findByTestId('link-account-dialog')).toBeInTheDocument()
+    expect(screen.getByLabelText('Investments — 401(k), IRA, brokerage')).toBeChecked()
+    expect(continueButton()).toBeEnabled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('ignores a close request while the first exchange is in flight', async () => {
+    api.exchangePublicToken.mockReturnValueOnce(new Promise(() => {}))
+    const { onOpenChange } = renderDialog()
+    const link = await openPlaid()
+    await waitFor(() => expect(screen.queryByTestId('link-account-dialog')).toBeNull())
+    link.onSuccess('public-sandbox-8', null)
+    expect(await screen.findByText('Linking…')).toBeInTheDocument()
     fireEvent.keyDown(continueButton(), { key: 'Escape' })
     expect(onOpenChange).not.toHaveBeenCalled()
+    expect(api.discardPublicToken).not.toHaveBeenCalled()
+  })
+
+  it('refuses to close while Link anyway is pending, so discard never races the exchange', async () => {
+    api.exchangePublicToken.mockRejectedValueOnce(conflict409())
+    let resolveExchange!: (r: unknown) => void
+    api.exchangePublicToken.mockReturnValueOnce(new Promise((r) => (resolveExchange = r)))
+    const { onOpenChange } = renderDialog()
+    const link = await openPlaid()
+    link.onSuccess('public-sandbox-9', null)
+    await screen.findByText(DUPLICATE_COPY)
+    fireEvent.click(screen.getByLabelText('I understand this adds a second subscription'))
+    const linkAnyway = screen.getByRole('button', { name: 'Link anyway' })
+    fireEvent.click(linkAnyway)
+    await waitFor(() => expect(linkAnyway).toBeDisabled())
+
+    fireEvent.keyDown(linkAnyway, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(api.discardPublicToken).not.toHaveBeenCalled()
+
+    resolveExchange({ itemId: 'item-new', institutionName: 'First Platypus Bank', synced: false })
+    expect(await screen.findByText(NEXT_SYNC)).toBeInTheDocument()
+    expect(api.discardPublicToken).not.toHaveBeenCalled()
   })
 
   it('closing on the duplicate warning discards the public token', async () => {

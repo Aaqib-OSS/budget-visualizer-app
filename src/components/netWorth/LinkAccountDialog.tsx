@@ -1,4 +1,4 @@
-import { createSignal, For, Match, Show, Switch } from 'solid-js'
+import { createSignal, flush, For, Match, Show, Switch } from 'solid-js'
 import { useQuery } from '@tanstack/solid-query'
 import { settledData } from '@api/helpers/settledData'
 import { duplicateConflict, fetchPlaidItems } from '@api/plaid/plaidApi'
@@ -25,7 +25,14 @@ import type { JSX } from '@solidjs/web'
 import DuplicateBankWarning from './DuplicateBankWarning'
 import { useImportPolling } from './useImportPolling'
 
-type Step = 'pick' | 'linking' | 'duplicate' | 'failed' | 'linked'
+/**
+ * `starting`: fetching the link token. `linking`: Plaid Link is open (the dialog is hidden).
+ * `exchanging`: Plaid handed back a public token and the exchange is in flight.
+ */
+type Step = 'pick' | 'starting' | 'linking' | 'exchanging' | 'duplicate' | 'failed' | 'linked'
+
+/** Steps with a request or Plaid in progress: the dialog refuses to close during them. */
+const BUSY_STEPS: ReadonlySet<Step> = new Set(['starting', 'linking', 'exchanging'])
 
 const PRODUCTS: { value: LinkProduct; label: string }[] = [
   { value: 'investments', label: 'Investments — 401(k), IRA, brokerage' },
@@ -45,20 +52,24 @@ const NEXT_SYNC_MESSAGE = 'Linked. Accounts will appear after the next sync.'
  * The admin's "Link account" flow: pick a product, open Plaid Link, exchange the public token,
  * then wait for the new Item's accounts to show up.
  *
- * Once Continue is pressed the step is `linking` until Plaid calls back: a second
- * `openPlaidLink` would destroy the open handler, whose `onExit` might then never fire.
- * The dialog also refuses to close while `linking` (Plaid is modal over it anyway, and an
- * exchange may be in flight).
+ * From Continue until Plaid calls back, Continue stays disabled: a second `openPlaidLink`
+ * would destroy the open handler, whose `onExit` might then never fire. While Plaid is open
+ * the Dialog root renders closed, so Kobalte's modal layer (focus trap, aria-hidden siblings,
+ * body pointer lock) cannot block Plaid's iframe; it reopens on `onSuccess` / `onExit`. The
+ * dialog refuses to close while any request or Plaid is in progress, and a generation counter
+ * drops callbacks from an attempt that a close or Start again has superseded.
  *
  * The public token is held only in a signal, for the duplicate flow (Link anyway resends
  * it, Cancel discards it). It is never logged.
  *
- * `openLink` is a seam for tests and Storybook; the app uses the real loader.
+ * `openLink` and `importPolling` are seams for tests and Storybook; the app uses the defaults.
  */
 export default function LinkAccountDialog(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
   openLink?: (opts: OpenPlaidLinkOptions) => Promise<void>
+  /** Polling interval and cap after a link; defaults to `useImportPolling`'s (3s / 60s). */
+  importPolling?: { intervalMs?: number; capMs?: number }
 }): JSX.Element {
   const linkToken = useCreateLinkToken()
   const exchange = useExchangePublicToken()
@@ -87,7 +98,14 @@ export default function LinkAccountDialog(props: {
     const r = result()
     return r?.synced ? r.itemId : null
   }
-  const importStatus = useImportPolling(importItemId)
+  const importStatus = useImportPolling(importItemId, {
+    get intervalMs() {
+      return props.importPolling?.intervalMs
+    },
+    get capMs() {
+      return props.importPolling?.capMs
+    },
+  })
 
   const other = () => {
     const p = product()
@@ -103,7 +121,14 @@ export default function LinkAccountDialog(props: {
     return `Importing ${institution()}…`
   }
 
+  /**
+   * Bumped whenever the flow restarts, so callbacks from a superseded attempt (a late Plaid
+   * callback, an exchange answered after a close) are dropped instead of landing on the new one.
+   */
+  let attempt = 0
+
   function resetToPick() {
+    attempt += 1
     setStep('pick')
     setPendingLink(null)
     setConflict(null)
@@ -125,34 +150,56 @@ export default function LinkAccountDialog(props: {
     const extra = also() ? other()?.value : undefined
     setOpenError(null)
     discard.reset()
-    setStep('linking')
+    setStep('starting')
+    flush() // As in sendExchange: commit the step before the mutation goes pending.
+    const mine = attempt
+    const current = () => mine === attempt
     void linkToken.mutate(extra ? { product: p, also: extra } : { product: p }).then(
-      (token) =>
-        (props.openLink ?? openPlaidLink)({
+      (token) => {
+        if (!current()) return
+        // Hides the dialog: Kobalte's focus trap, aria-hidden siblings and body pointer lock
+        // would otherwise block Plaid's iframe, which it appends to <body>.
+        setStep('linking')
+        return (props.openLink ?? openPlaidLink)({
           token,
           onSuccess: (publicToken, institutionId) => {
+            if (!current()) return
             setPendingLink({ publicToken, institutionId })
             sendExchange(publicToken, institutionId, false)
           },
-          onExit: () => setStep('pick'),
+          onExit: () => {
+            if (current()) setStep('pick')
+          },
         }).catch((err: unknown) => {
+          if (!current()) return
           setOpenError(err)
           setStep('pick')
-        }),
+        })
+      },
       // The error is on `linkToken.error`, shown in the pick step.
-      () => setStep('pick'),
+      () => {
+        if (current()) setStep('pick')
+      },
     )
   }
 
   function sendExchange(publicToken: string, institutionId: string | null, allowDuplicate: boolean) {
+    const mine = attempt
+    if (!allowDuplicate) setStep('exchanging')
+    // Commit the step before `mutate()`: under Solid 2 a write still queued when the mutation
+    // goes pending is held until it settles, so the dialog would stay hidden (as `linking`)
+    // for the whole exchange.
+    flush()
     void exchange.mutate({ publicToken, institutionId, allowDuplicate }).then(
       (res) => {
+        if (mine !== attempt) return
         setPendingLink(null)
         setConflict(null)
         setResult(res)
         setStep('linked')
       },
       (err: unknown) => {
+        if (mine !== attempt) return
         const dup = duplicateConflict(err)
         if (dup) {
           setConflict(dup)
@@ -185,7 +232,9 @@ export default function LinkAccountDialog(props: {
 
   function handleOpenChange(next: boolean) {
     if (!next) {
-      if (step() === 'linking') return
+      // Nothing may close mid-request: a discard racing an exchange would spend the same
+      // single-use public token twice.
+      if (BUSY_STEPS.has(step()) || exchange.isPending || linkToken.isPending) return
       if (step() === 'duplicate') discardPending()
       resetToPick()
       setProduct(null)
@@ -195,7 +244,8 @@ export default function LinkAccountDialog(props: {
   }
 
   return (
-    <Dialog open={props.open} onOpenChange={handleOpenChange}>
+    // While Plaid is open the Dialog root renders closed; the flow state lives here, outside it.
+    <Dialog open={props.open && step() !== 'linking'} onOpenChange={handleOpenChange}>
       <DialogContent class="bg-card text-foreground sm:max-w-md" data-testid="link-account-dialog">
         <DialogHeader>
           <DialogTitle>Link account</DialogTitle>
@@ -203,8 +253,8 @@ export default function LinkAccountDialog(props: {
         </DialogHeader>
 
         <Switch>
-          <Match when={step() === 'pick' || step() === 'linking'}>
-            <fieldset class="m-0 flex flex-col gap-3 border-0 p-0" disabled={step() === 'linking'}>
+          <Match when={step() === 'pick' || step() === 'starting' || step() === 'exchanging'}>
+            <fieldset class="m-0 flex flex-col gap-3 border-0 p-0" disabled={step() !== 'pick'}>
               <legend class="sr-only">What to link</legend>
               <For each={PRODUCTS}>
                 {(opt) => (
@@ -269,9 +319,9 @@ export default function LinkAccountDialog(props: {
             />
 
             <DialogFooter>
-              <Show when={step() === 'linking'}>
+              <Show when={step() === 'starting' || step() === 'exchanging'}>
                 <output class="text-muted-foreground self-center text-sm" data-testid="link-account-linking">
-                  {exchange.isPending ? 'Linking…' : 'Waiting for Plaid…'}
+                  {step() === 'exchanging' ? 'Linking…' : 'Opening Plaid…'}
                 </output>
               </Show>
               <Button
