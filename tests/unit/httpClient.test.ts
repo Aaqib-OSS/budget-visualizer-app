@@ -44,6 +44,12 @@ describe('httpClient', () => {
   })
 
   describe('requests', () => {
+    it('sends DELETE with no body', async () => {
+      await httpClient.delete('/test/1')
+      expect(call().init.method).toBe('DELETE')
+      expect(call().init.body).toBeUndefined()
+    })
+
     it('attaches Authorization header when token exists in localStorage', async () => {
       localStorage.setItem('token', 'test-jwt-token')
       await httpClient.get('/test')

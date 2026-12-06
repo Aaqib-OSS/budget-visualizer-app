@@ -26,6 +26,7 @@ function generatePoints(days: number): NetWorthPoint[] {
 
 const account = (id: number, over: Partial<FinancialAccount>): FinancialAccount => ({
   id,
+  itemId: `item-${id}`,
   name: `Account ${id}`,
   officialName: null,
   mask: '0000',

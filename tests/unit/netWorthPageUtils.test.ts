@@ -13,6 +13,7 @@ const pt = (date: string, netWorth: number): NetWorthPoint => ({
 
 const acct = (id: number, over: Partial<FinancialAccount> = {}): FinancialAccount => ({
   id,
+  itemId: `item-${id}`,
   name: `Account ${id}`,
   officialName: null,
   mask: null,

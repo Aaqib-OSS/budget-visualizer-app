@@ -119,6 +119,7 @@ export const queryKeys = {
   },
   financialAccounts: ['financial-accounts'] as const,
   liabilities: ['liabilities'] as const,
+  plaidItems: ['plaid-items'] as const,
   observability: {
     all: ['observability'] as const,
     metrics: (range: ObservabilityRange) => ['observability', 'metrics', range] as const,
@@ -141,4 +142,9 @@ export const mutationKeys = {
   mutateBudgetCategory: ['mutate-budget-category'] as const,
   refreshRecurring: ['refresh-recurring'] as const,
   createUser: ['create-user'] as const,
+  plaidLinkToken: ['plaid-link-token'] as const,
+  plaidExchange: ['plaid-exchange'] as const,
+  plaidDiscard: ['plaid-discard'] as const,
+  plaidUpdateToken: ['plaid-update-token'] as const,
+  plaidRemove: ['plaid-remove'] as const,
 } as const
