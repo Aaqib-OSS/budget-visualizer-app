@@ -10,38 +10,11 @@ import NetWorthChart from '@charts/NetWorthChart'
 import { Alert, AlertDescription } from '@components/ui/alert'
 import { Skeleton } from '@components/ui/skeleton'
 import { WarningTriangleIcon } from '@shared/icons'
-import type { FinancialAccount, Liability } from '@types'
+import type { Liability } from '@types'
 import { formatUsd, formatUsdAbs } from '@utils/formatUsd'
 import AccountList from './AccountList'
-import { changeSince, groupAccounts, netWorthRange } from './netWorthPageUtils'
-
-/**
- * One warning per Item (not per account): one per institution and error code.
- *
- * "Since" is the latest `latestBalanceDate` in the group (the as-of date of the last successful
- * snapshot, a New York calendar day), not `lastSyncedAt`: the backend also advances that for
- * the error file the fetcher writes each day for a broken Item, so it would always read today.
- */
-function itemWarnings(accounts: FinancialAccount[]): string[] {
-  // Accounts carry no Item id, so two separate Items at one institution with the same error
-  // code collapse into a single row here.
-  const groups = new Map<string, { institution: string; code: string; since: string | null }>()
-  for (const a of accounts) {
-    if (a.itemStatus !== 'error') continue
-    const code = a.itemError?.code ?? 'unknown'
-    const institution = a.institutionName ?? 'Linked institution'
-    const key = `${institution}|${code}`
-    const g = groups.get(key) ?? { institution, code, since: null }
-    // YYYY-MM-DD strings sort chronologically.
-    if (a.latestBalanceDate && (!g.since || a.latestBalanceDate > g.since)) g.since = a.latestBalanceDate
-    groups.set(key, g)
-  }
-  return [...groups.values()].map(({ institution, code, since }) => {
-    if (code !== 'ITEM_LOGIN_REQUIRED') return `${institution}: sync failed (${code})`
-    const sinceNote = since ? ` (since ${since})` : ''
-    return `${institution}: login needed${sinceNote}`
-  })
-}
+import ItemWarningRow from './ItemWarningRow'
+import { changeSince, groupAccounts, itemWarnings, netWorthRange } from './netWorthPageUtils'
 
 export default function NetWorthPage() {
   const range = netWorthRange()
@@ -119,13 +92,7 @@ export default function NetWorthPage() {
       <Show when={warnings().length > 0}>
         <output class="block" data-testid="net-worth-warnings">
           <ul class="m-0 flex list-none flex-col gap-1 p-0">
-            <For each={warnings()}>
-              {(w) => (
-                <li class="text-caution-foreground text-sm font-medium">
-                  <span aria-hidden="true">⚠</span> {w}
-                </li>
-              )}
-            </For>
+            <For each={warnings()}>{(w) => <ItemWarningRow warning={w} />}</For>
           </ul>
         </output>
       </Show>
