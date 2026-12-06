@@ -5,5 +5,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "aliases.node.ts"]
+  "include": ["vite.config.ts", "vitest.config.ts", "aliases.node.ts", "csp.node.ts"]
 }
