@@ -318,4 +318,48 @@ export interface RecurringRefreshResult {
   deleted: number
 }
 
+export interface NetWorthPoint {
+  date: string
+  assets: number
+  liabilities: number
+  netWorth: number
+  staleAccountIds: number[]
+  newAccountIds: number[]
+}
+
+export interface FinancialAccount {
+  id: number
+  name: string
+  officialName: string | null
+  mask: string | null
+  type: string
+  subtype: string | null
+  isoCurrencyCode: string | null
+  isActive: boolean
+  closedOn: string | null
+  latestBalance: number | null
+  latestBalanceDate: string | null
+  institutionName: string | null
+  itemStatus: 'ok' | 'error' | 'removed'
+  itemError: { code: string; message: string } | null
+  lastSyncedAt: string | null
+  countsTowardNetWorth: boolean
+}
+
+export interface Liability {
+  accountId: number
+  accountName: string
+  kind: 'student' | 'loan' | 'credit' | 'mortgage'
+  interestRatePercentage: number | null
+  minimumPaymentAmount: number | null
+  nextPaymentAmount: number | null
+  nextPaymentDueDate: string | null
+  expectedPayoffDate: string | null
+  payoffAmount: number | null
+  loanTermMonths: number | null
+  maturityDate: string | null
+  originationPrincipalAmount: number | null
+  updatedAt: string
+}
+
 export * from './observability'
