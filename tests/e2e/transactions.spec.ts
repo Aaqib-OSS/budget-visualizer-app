@@ -279,3 +279,27 @@ test.describe('URL param sync', () => {
     await expect(transactionsPage.page).not.toHaveURL(/[?&]year=/)
   })
 })
+
+test.describe('Spending by Category dropdown', () => {
+  test('lists every budget category and picking one does not filter the table', async ({
+    transactionsPage,
+  }) => {
+    await transactionsPage.goto()
+    const select = transactionsPage.budgetCategoryTitleSelect
+    await expect(select).toBeEnabled({ timeout: 30_000 })
+    // The mocked period has no spending, so these all come from /budget-categories.
+    await expect(select.locator('option:not([value=""])')).toHaveText([
+      'Entertainment',
+      'Entertainment - Hobbies',
+      'Entertainment - Subscriptions',
+      'Food',
+      'Food - Groceries',
+      'Food - Restaurants',
+    ])
+
+    await select.selectOption('Food - Groceries')
+    await expect(select).toHaveValue('Food - Groceries')
+    await expect(transactionsPage.budgetCategoryFilterChip).toHaveCount(0)
+    await expect(transactionsPage.page).not.toHaveURL(/budgetCategory=/)
+  })
+})

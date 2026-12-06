@@ -1,11 +1,12 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@components/ui/card'
 import BudgetCategorySummaries from '@components/transactions/charts/BudgetCategorySummaries'
 import BudgetCategoryTitleSelect from '@components/transactions/charts/BudgetCategoryTitleSelect'
-import useBudgetCategorySummary from '@api/hooks/budgetCategories/useBudgetCategorySummary'
-import { setSelectedBudgetCategory } from '@stores/transactionsStore'
+import useBudgetCategories from '@api/hooks/budgetCategories/useBudgetCategories'
+import { settledData } from '@api/helpers/settledData'
+import { budgetCategoryPaths } from '@components/transactions/charts/budgetCategoryPaths'
 import DailyIntervalLineChart from '@components/transactions/charts/DailyIntervalLineChart/DailyIntervalLineChart'
 import type { BudgetCategoryColorHelpers } from '@composables/budgetCategoryColors'
-import { createSignal, type Accessor } from 'solid-js'
+import { createMemo, createSignal, type Accessor } from 'solid-js'
 import type { Timeframe } from '@types'
 
 export default function TransactionsTableChartsRow(props: {
@@ -14,11 +15,10 @@ export default function TransactionsTableChartsRow(props: {
   chartDate: Accessor<string>
   categoryColors: Accessor<BudgetCategoryColorHelpers>
 }) {
-  // Same key as the query inside BudgetCategorySummaries, so TanStack shares one fetch.
-  const summaryQuery = useBudgetCategorySummary(
-    () => props.chartTimeFrame,
-    () => props.chartDate(),
-  )
+  // Every category, not just those with spending this period. Same key as the
+  // category pickers elsewhere, so they share one fetch.
+  const categoriesQuery = useBudgetCategories()
+  const categories = createMemo(() => budgetCategoryPaths(settledData(categoriesQuery)))
   const [selectedCategory, setSelectedCategory] = createSignal('')
 
   return (
@@ -36,12 +36,9 @@ export default function TransactionsTableChartsRow(props: {
         <CardHeader class="shrink-0 px-4 pb-0 pt-3">
           <CardTitle class="min-w-0">
             <BudgetCategoryTitleSelect
-              rows={summaryQuery.data ?? []}
+              categories={categories()}
               value={selectedCategory()}
-              onChange={(category) => {
-                setSelectedCategory(category)
-                setSelectedBudgetCategory(category)
-              }}
+              onChange={setSelectedCategory}
               dataTestId="transactions-budget-category-title-select"
             />
           </CardTitle>

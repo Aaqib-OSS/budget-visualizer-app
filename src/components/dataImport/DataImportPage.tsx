@@ -1,4 +1,5 @@
-import { createSignal, Match, Switch, type JSX } from 'solid-js'
+import { createSignal, Match, Switch } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { extractApiErrorMessage } from '@api/extractApiErrorMessage'
 import { useCreateCsvImport } from '@api/hooks/transactions/useCreateCsvImport'
 import EmptyState from '@components/dataImport/EmptyState'
@@ -57,7 +58,7 @@ export default function DataImportPage(): JSX.Element {
       if (!file) continue
       setView({ kind: 'uploading', file, position: n + 1, total: queue.length })
       try {
-        await mutation.mutateAsync({ file, contentType: UPLOAD_CONTENT_TYPE })
+        await mutation.mutate({ file, contentType: UPLOAD_CONTENT_TYPE })
         if (batchId !== activeBatchId) return
         current.results[i] = { file, status: 'uploaded' }
       } catch (err) {
@@ -136,9 +137,9 @@ export default function DataImportPage(): JSX.Element {
             )
           })()}
         </Match>
-        <Match when={singleFailure()}>
-          {(failure) => {
-            const f = failure()
+        {/* Keyed: the callback reads the failure once, so it re-runs for a new one. */}
+        <Match when={singleFailure()} keyed>
+          {(f) => {
             const copy =
               f.status === 'rejected'
                 ? REJECTION_COPY[f.reason]
