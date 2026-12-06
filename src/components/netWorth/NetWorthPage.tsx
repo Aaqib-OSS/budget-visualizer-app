@@ -4,6 +4,7 @@ import { fetchFinancialAccounts } from '@api/netWorth/fetchFinancialAccounts'
 import { fetchLiabilities } from '@api/netWorth/fetchLiabilities'
 import { fetchNetWorth } from '@api/netWorth/fetchNetWorth'
 import { settledData } from '@api/helpers/settledData'
+import { fetchPlaidItems, isLinkingUnavailable } from '@api/plaid/plaidApi'
 import { queryKeys } from '@api/queryKeys'
 import { extractApiErrorMessage } from '@api/extractApiErrorMessage'
 import NetWorthChart from '@charts/NetWorthChart'
@@ -26,6 +27,11 @@ import { changeSince, groupAccounts, itemWarnings, netWorthRange } from './netWo
  * a Reconnect, so for admins the page's own warning list is hidden; otherwise every warning would
  * show twice. The admin check is UX only: the backend enforces it with a 403.
  *
+ * A stack without the linking API (the dev stack deploys no `/plaid` routes) answers
+ * `GET /plaid/items` with 403 or 404. Then linking is "not available in this environment": a muted
+ * note replaces Link account and the linked-banks list, and the page shows the warnings itself.
+ * The 4xx is never retried (`shouldRetryQuery`).
+ *
  * `isAdmin` overrides the role check for Storybook; the app leaves it unset.
  */
 export default function NetWorthPage(props: { isAdmin?: boolean }) {
@@ -44,6 +50,14 @@ export default function NetWorthPage(props: { isAdmin?: boolean }) {
     queryKey: queryKeys.liabilities,
     queryFn: fetchLiabilities,
   }))
+  // Shared with LinkedBanksList and the dialog (same key): one request decides availability.
+  const plaidItemsQuery = useQuery(() => ({
+    queryKey: queryKeys.plaidItems,
+    queryFn: fetchPlaidItems,
+    enabled: isAdmin(),
+  }))
+  /** Admin, on a stack that serves the linking API (or has not answered yet). */
+  const canLink = () => isAdmin() && !(plaidItemsQuery.isError && isLinkingUnavailable(plaidItemsQuery.error))
 
   const points = () => settledData(pointsQuery) ?? []
   const groups = createMemo(() => groupAccounts(settledData(accountsQuery) ?? []))
@@ -79,7 +93,7 @@ export default function NetWorthPage(props: { isAdmin?: boolean }) {
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-foreground mt-0 mb-1 text-2xl font-semibold">Net worth</h2>
           {/* The empty state carries its own button, so the header's stays out of it. */}
-          <Show when={isAdmin() && !showEmptyState()}>{linkButton()}</Show>
+          <Show when={canLink() && !showEmptyState()}>{linkButton()}</Show>
         </div>
         <Show when={latest()}>
           {(p) => (
@@ -114,7 +128,7 @@ export default function NetWorthPage(props: { isAdmin?: boolean }) {
         </output>
       </Show>
 
-      <Show when={!isAdmin() && warnings().length > 0}>
+      <Show when={!canLink() && warnings().length > 0}>
         <output class="block" data-testid="net-worth-warnings">
           <ul class="m-0 flex list-none flex-col gap-1 p-0">
             <For each={warnings()}>{(w) => <ItemWarningRow warning={w} />}</For>
@@ -134,9 +148,9 @@ export default function NetWorthPage(props: { isAdmin?: boolean }) {
           fallback={
             <div class="flex flex-col items-start gap-2" data-testid="net-worth-empty-state">
               <p class="text-muted-foreground m-0 text-sm">
-                No linked accounts yet. Run <code>bun run plaid:link</code> in resourceQuerier to add one.
+                No linked accounts yet.{canLink() ? ' Use Link account to add one.' : ''}
               </p>
-              <Show when={isAdmin()}>{linkButton()}</Show>
+              <Show when={canLink()}>{linkButton()}</Show>
             </div>
           }
         >
@@ -185,9 +199,14 @@ export default function NetWorthPage(props: { isAdmin?: boolean }) {
 
       {/* Outside the accounts Show: a just-linked bank with no accounts yet still lists here, and
           the dialog stays mounted while its import makes the empty state give way to accounts. */}
-      <Show when={isAdmin()}>
+      <Show when={canLink()}>
         <LinkedBanksList warnings={warnings()} />
         <LinkAccountDialog open={linkOpen()} onOpenChange={setLinkOpen} />
+      </Show>
+      <Show when={isAdmin() && !canLink()}>
+        <p class="text-muted-foreground m-0 text-sm" data-testid="net-worth-linking-unavailable">
+          Linking isn't available in this environment.
+        </p>
       </Show>
     </div>
   )

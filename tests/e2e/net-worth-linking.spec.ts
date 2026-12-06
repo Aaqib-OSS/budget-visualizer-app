@@ -106,6 +106,8 @@ async function mockApi(
     duplicate?: boolean
     /** How long after the exchange the new Item's account appears in /financial-accounts. */
     revealAfterMs?: number
+    /** GET /plaid/items answers 403, as on a stack that deploys no /plaid routes. */
+    linkingUnavailable?: boolean
   } = {},
 ) {
   const log: Logged[] = []
@@ -131,7 +133,9 @@ async function mockApi(
       const revealed = exchangedAt !== null && Date.now() - exchangedAt >= (opts.revealAfterMs ?? 0)
       return json(route, revealed ? [...accounts, account(99, newItem.itemId)] : accounts)
     }
-    if (path === '/plaid/items' && method === 'GET') return json(route, { items })
+    if (path === '/plaid/items' && method === 'GET') {
+      return opts.linkingUnavailable ? json(route, { message: 'Forbidden' }, 403) : json(route, { items })
+    }
     if (path === '/plaid/link-token' && method === 'POST')
       return json(route, { linkToken: 'link-sandbox-new' })
     if (path === '/plaid/items' && method === 'POST') {
@@ -172,7 +176,7 @@ test.describe('Net worth bank linking (admin)', () => {
   test('link, then importing, then the new account appears', async ({ page, netWorthLinkPage: nw }) => {
     const api = await mockApi(page, { revealAfterMs: 1500 })
     await nw.goto()
-    await expect(nw.emptyState).toContainText('bun run plaid:link')
+    await expect(nw.emptyState).toContainText('No linked accounts yet. Use Link account to add one.')
     await expect(nw.linkAccountButton).toHaveCount(1)
 
     await nw.startLinking('identity')
@@ -291,6 +295,37 @@ test.describe('Net worth bank linking (admin)', () => {
     await expect(nw.removeDialog).toBeHidden()
     await expect(nw.bankRow(OLD_ITEM.itemId)).toHaveCount(0)
     expect(api.requests('DELETE', `/plaid/items/${OLD_ITEM.itemId}`)).toHaveLength(1)
+  })
+})
+
+test.describe('Net worth bank linking (admin, no linking API)', () => {
+  test.use({ authUser: E2E_ADMIN_USER })
+
+  test('a 403 from /plaid/items hides Link, Reconnect and Remove behind a note', async ({
+    page,
+    netWorthLinkPage: nw,
+  }) => {
+    const api = await mockApi(page, {
+      accounts: [
+        account(1, OLD_ITEM.itemId, {
+          itemStatus: 'error',
+          itemError: { code: 'ITEM_LOGIN_REQUIRED', message: 'login required' },
+        }),
+      ],
+      linkingUnavailable: true,
+    })
+    await nw.goto()
+    await expect(page.getByTestId('net-worth-linking-unavailable')).toHaveText(
+      "Linking isn't available in this environment.",
+    )
+    await expect(nw.account(1)).toBeVisible()
+    await expect(nw.linkAccountButton).toHaveCount(0)
+    await expect(nw.linkedBanks).toHaveCount(0)
+    // The page lists the warning itself, without a Reconnect.
+    await expect(nw.pageWarnings).toContainText('Test Bank: login needed')
+    await expect(page.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
+    // A 4xx is not retried.
+    expect(api.requests('GET', '/plaid/items')).toHaveLength(1)
   })
 })
 

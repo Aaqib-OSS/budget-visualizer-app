@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library'
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
+import { queryKeys } from '@api/queryKeys'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HttpError } from '@api/HttpError'
 import type { OpenPlaidLinkOptions } from '@utils/loadPlaidLink'
@@ -10,6 +11,7 @@ const api = vi.hoisted(() => ({
   exchangePublicToken: vi.fn(),
   discardPublicToken: vi.fn(),
   fetchFinancialAccounts: vi.fn(),
+  closePlaidLink: vi.fn(),
 }))
 vi.mock('@api/plaid/plaidApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@api/plaid/plaidApi')>()),
@@ -21,12 +23,17 @@ vi.mock('@api/plaid/plaidApi', async (importOriginal) => ({
 vi.mock('@api/netWorth/fetchFinancialAccounts', () => ({
   fetchFinancialAccounts: api.fetchFinancialAccounts,
 }))
+vi.mock('@utils/loadPlaidLink', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@utils/loadPlaidLink')>()),
+  closePlaidLink: api.closePlaidLink,
+}))
 
 const { default: LinkAccountDialog } = await import('@components/netWorth/LinkAccountDialog')
 
 const DUPLICATE_COPY =
   'You already linked First Platypus Bank. Linking it again adds a second subscription. Link anyway?'
 const NEXT_SYNC = 'Linked. Accounts will appear after the next sync.'
+const ALSO_COST = 'Plaid bills this too wherever the bank supports it, which may add a second subscription.'
 
 let linkOpts: OpenPlaidLinkOptions | undefined
 const openLink = vi.fn((o: OpenPlaidLinkOptions) => {
@@ -34,17 +41,17 @@ const openLink = vi.fn((o: OpenPlaidLinkOptions) => {
   return Promise.resolve()
 })
 
-function renderDialog() {
+function renderDialog(importPolling?: { intervalMs?: number; capMs?: number }) {
   const onOpenChange = vi.fn()
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   render(() => (
     <QueryClientProvider client={client}>
-      <LinkAccountDialog open onOpenChange={onOpenChange} openLink={openLink} />
+      <LinkAccountDialog open onOpenChange={onOpenChange} openLink={openLink} importPolling={importPolling} />
     </QueryClientProvider>
   ))
-  return { onOpenChange }
+  return { onOpenChange, client }
 }
 
 /** TanStack calls `mutationFn(variables, context)`, so assert on the first argument only. */
@@ -130,6 +137,15 @@ describe('LinkAccountDialog', () => {
     expect(firstArg(api.createLinkToken)).toEqual({ product: 'identity' })
   })
 
+  it('explains under the also checkbox that it may add a second subscription', () => {
+    renderDialog()
+    expect(screen.queryByText(ALSO_COST)).toBeNull()
+    fireEvent.click(screen.getByLabelText('Investments — 401(k), IRA, brokerage'))
+    expect(screen.getByTestId('link-account-also-cost')).toHaveTextContent(ALSO_COST)
+    fireEvent.click(screen.getByLabelText('Checking only'))
+    expect(screen.queryByText(ALSO_COST)).toBeNull()
+  })
+
   it('sends the other product as also when the box is checked', async () => {
     renderDialog()
     fireEvent.click(screen.getByLabelText('Loans — mortgage, student, credit card'))
@@ -195,6 +211,56 @@ describe('LinkAccountDialog', () => {
     expect(api.exchangePublicToken).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(screen.queryByText(DUPLICATE_COPY)).toBeNull())
     expect(screen.getByLabelText('Checking only')).toBeInTheDocument()
+  })
+
+  it('Cancel closes the warning at once while the discard is in flight, and never discards twice', async () => {
+    api.exchangePublicToken.mockRejectedValueOnce(conflict409())
+    let resolveDiscard!: () => void
+    api.discardPublicToken.mockReturnValueOnce(new Promise<void>((r) => (resolveDiscard = r)))
+    renderDialog()
+    const link = await openPlaid()
+    link.onSuccess('public-sandbox-10', null)
+    await screen.findByText(DUPLICATE_COPY)
+
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    fireEvent.click(cancel)
+    // No waitFor: the reset must not be held behind the pending discard.
+    expect(screen.queryByText(DUPLICATE_COPY)).toBeNull()
+    expect(screen.getByLabelText('Checking only')).toBeInTheDocument()
+    fireEvent.click(cancel)
+    await waitFor(() => expect(api.discardPublicToken).toHaveBeenCalledTimes(1))
+
+    resolveDiscard()
+    await Promise.resolve()
+    expect(api.discardPublicToken).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed discard says the bank may still be linked and billed, with the server message', async () => {
+    api.exchangePublicToken.mockRejectedValueOnce(conflict409())
+    const serverMessage =
+      'Plaid created Item item-dup but removing it failed (INTERNAL_SERVER_ERROR). It may still be linked and billed: remove it in the Plaid dashboard.'
+    api.discardPublicToken.mockRejectedValueOnce(
+      new HttpError({
+        method: 'POST',
+        url: '/plaid/items/discard',
+        status: 502,
+        data: { message: serverMessage },
+      }),
+    )
+    renderDialog()
+    const link = await openPlaid()
+    link.onSuccess('public-sandbox-11', null)
+    await screen.findByText(DUPLICATE_COPY)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    // Still shown after the warning has closed (back at pick).
+    const alert = await screen.findByTestId('link-account-discard-error')
+    expect(screen.queryByText(DUPLICATE_COPY)).toBeNull()
+    // The title says so itself, whatever the server message (an older backend's says less).
+    expect(alert).toHaveTextContent(
+      "Couldn't discard the duplicate link. The bank may still be linked and billed.",
+    )
+    expect(alert).toHaveTextContent(serverMessage)
   })
 
   it('expired-token 502 shows ApiErrorAlert and a Start again button that returns to pick', async () => {
@@ -276,6 +342,51 @@ describe('LinkAccountDialog', () => {
     expect(await screen.findByText('Importing Tartan Bank…')).toBeInTheDocument()
     resolveAccounts([{ id: 9, itemId: 'item-new', institutionName: null }])
     expect(await screen.findByText('Linked Tartan Bank. Its accounts are listed now.')).toBeInTheDocument()
+  })
+
+  it('keeps polling for the new accounts after the dialog is closed mid-import', async () => {
+    api.exchangePublicToken.mockResolvedValueOnce({
+      itemId: 'item-new',
+      institutionName: 'Tartan Bank',
+      synced: true,
+    })
+    api.fetchFinancialAccounts.mockResolvedValueOnce([])
+    let resolveAccounts!: (a: unknown[]) => void
+    api.fetchFinancialAccounts.mockReturnValueOnce(new Promise((r) => (resolveAccounts = r)))
+    const { onOpenChange, client } = renderDialog({ intervalMs: 20, capMs: 5000 })
+    const link = await openPlaid()
+    link.onSuccess('public-sandbox-12', 'ins_2')
+    expect(await screen.findByText('Importing Tartan Bank…')).toBeInTheDocument()
+    await waitFor(() => expect(api.fetchFinancialAccounts).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    await waitFor(() => expect(api.fetchFinancialAccounts).toHaveBeenCalledTimes(2))
+    resolveAccounts([{ id: 9, itemId: 'item-new', institutionName: null }])
+    await waitFor(() =>
+      expect(client.getQueryData(queryKeys.financialAccounts)).toEqual([
+        { id: 9, itemId: 'item-new', institutionName: null },
+      ]),
+    )
+  })
+
+  it('unmounting while Plaid is open closes Link and drops its late callbacks', async () => {
+    renderDialog()
+    const link = await openPlaid()
+    expect(api.closePlaidLink).not.toHaveBeenCalled()
+    cleanup()
+    expect(api.closePlaidLink).toHaveBeenCalledTimes(1)
+    link.onSuccess('public-sandbox-13', null)
+    await Promise.resolve()
+    expect(api.exchangePublicToken).not.toHaveBeenCalled()
+  })
+
+  it('unmounting outside a Plaid flow leaves Link alone', async () => {
+    renderDialog()
+    await screen.findByText('Already linked:')
+    cleanup()
+    expect(api.closePlaidLink).not.toHaveBeenCalled()
   })
 
   it('hides the modal layer while Plaid is open and comes back at pick on exit', async () => {

@@ -1,4 +1,4 @@
-import { createSignal, flush, For, Match, Show, Switch } from 'solid-js'
+import { createSignal, flush, For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { useQuery } from '@tanstack/solid-query'
 import { settledData } from '@api/helpers/settledData'
 import { duplicateConflict, fetchPlaidItems } from '@api/plaid/plaidApi'
@@ -20,7 +20,7 @@ import {
 } from '@components/ui/dialog'
 import { Label } from '@components/ui/label'
 import type { DuplicateConflict, ExchangeResult, LinkProduct } from '@types'
-import { openPlaidLink, type OpenPlaidLinkOptions } from '@utils/loadPlaidLink'
+import { closePlaidLink, openPlaidLink, type OpenPlaidLinkOptions } from '@utils/loadPlaidLink'
 import type { JSX } from '@solidjs/web'
 import DuplicateBankWarning from './DuplicateBankWarning'
 import { useImportPolling } from './useImportPolling'
@@ -48,12 +48,17 @@ const OTHER_PRODUCT: Partial<Record<LinkProduct, { value: 'investments' | 'liabi
 
 const NEXT_SYNC_MESSAGE = 'Linked. Accounts will appear after the next sync.'
 
+/** Spec cost guard: Plaid bills each product an Item carries, so `also` can be a second subscription. */
+const ALSO_COST_NOTE =
+  'Plaid bills this too wherever the bank supports it, which may add a second subscription.'
+
 /**
  * The admin's "Link account" flow: pick a product, open Plaid Link, exchange the public token,
  * then wait for the new Item's accounts to show up.
  *
- * From Continue until Plaid calls back, Continue stays disabled: a second `openPlaidLink`
- * would destroy the open handler, whose `onExit` might then never fire. While Plaid is open
+ * From Continue until Plaid calls back, Continue stays disabled, so only one flow is in progress
+ * at a time (a second `openPlaidLink` would supersede this one, which then gets its `onExit` once).
+ * If the dialog unmounts while Plaid is open, it closes Link and drops its callbacks. While Plaid is open
  * the Dialog root renders closed, so Kobalte's modal layer (focus trap, aria-hidden siblings,
  * body pointer lock) cannot block Plaid's iframe; it reopens on `onSuccess` / `onExit`. The
  * dialog refuses to close while any request or Plaid is in progress, and a generation counter
@@ -61,6 +66,9 @@ const NEXT_SYNC_MESSAGE = 'Linked. Accounts will appear after the next sync.'
  *
  * The public token is held only in a signal, for the duplicate flow (Link anyway resends
  * it, Cancel discards it). It is never logged.
+ *
+ * After a link, the new Item's accounts are polled until they appear, even if the dialog is closed
+ * meanwhile: the polled id survives the close and is cleared only when a new attempt starts.
  *
  * `openLink` and `importPolling` are seams for tests and Storybook; the app uses the defaults.
  */
@@ -93,11 +101,9 @@ export default function LinkAccountDialog(props: {
   const [confirmed, setConfirmed] = createSignal(false)
   const [result, setResult] = createSignal<ExchangeResult | null>(null)
   const [openError, setOpenError] = createSignal<unknown>(null)
+  /** The Item being imported. Not part of `resetToPick`: closing must not stop the poll. */
+  const [importItemId, setImportItemId] = createSignal<string | null>(null)
 
-  const importItemId = () => {
-    const r = result()
-    return r?.synced ? r.itemId : null
-  }
   const importStatus = useImportPolling(importItemId, {
     get intervalMs() {
       return props.importPolling?.intervalMs
@@ -127,6 +133,13 @@ export default function LinkAccountDialog(props: {
    */
   let attempt = 0
 
+  // Unmounted with Plaid open (e.g. the page went away): close Link so its iframe does not outlive
+  // us, and supersede the attempt so nothing lands on this disposed component.
+  onCleanup(() => {
+    if (step() === 'linking') closePlaidLink()
+    attempt += 1
+  })
+
   function resetToPick() {
     attempt += 1
     setStep('pick')
@@ -149,6 +162,7 @@ export default function LinkAccountDialog(props: {
     if (!p || step() !== 'pick' || linkToken.isPending) return
     const extra = also() ? other()?.value : undefined
     setOpenError(null)
+    setImportItemId(null)
     discard.reset()
     setStep('starting')
     flush() // As in sendExchange: commit the step before the mutation goes pending.
@@ -196,6 +210,8 @@ export default function LinkAccountDialog(props: {
         setPendingLink(null)
         setConflict(null)
         setResult(res)
+        // `synced: false` skips importing: the first sync failed, so nothing appears until the next one.
+        setImportItemId(res.synced ? res.itemId : null)
         setStep('linked')
       },
       (err: unknown) => {
@@ -219,28 +235,40 @@ export default function LinkAccountDialog(props: {
     sendExchange(link.publicToken, link.institutionId, true)
   }
 
-  /** Declining a duplicate: the server exchanges the token and removes the Item, storing nothing. */
-  function discardPending() {
-    const link = pendingLink()
+  /**
+   * Declining a duplicate: the server exchanges the token and removes the Item, storing nothing.
+   * Call it only after the state writes and a `flush()`: under Solid 2 a write still queued when
+   * the mutation goes pending is held until it settles, so the warning would stay up meanwhile.
+   * Its failure shows in the pick step (`discard.error`), which the reset has already returned to.
+   */
+  function discardToken(link: { publicToken: string } | null) {
     if (link) void discard.mutate(link.publicToken).catch(() => undefined)
   }
 
   function cancelDuplicate() {
-    discardPending()
+    // One discard per token: a second Cancel while it is in flight does nothing.
+    if (discard.isPending) return
+    const link = pendingLink()
     resetToPick()
+    flush()
+    discardToken(link)
   }
 
   function handleOpenChange(next: boolean) {
-    if (!next) {
-      // Nothing may close mid-request: a discard racing an exchange would spend the same
-      // single-use public token twice.
-      if (BUSY_STEPS.has(step()) || exchange.isPending || linkToken.isPending) return
-      if (step() === 'duplicate') discardPending()
-      resetToPick()
-      setProduct(null)
-      setAlso(false)
+    if (next) {
+      props.onOpenChange(true)
+      return
     }
-    props.onOpenChange(next)
+    // Nothing may close mid-request: a discard racing an exchange would spend the same
+    // single-use public token twice.
+    if (BUSY_STEPS.has(step()) || exchange.isPending || linkToken.isPending) return
+    const link = step() === 'duplicate' && !discard.isPending ? pendingLink() : null
+    resetToPick()
+    setProduct(null)
+    setAlso(false)
+    props.onOpenChange(false)
+    flush()
+    discardToken(link)
   }
 
   return (
@@ -273,15 +301,25 @@ export default function LinkAccountDialog(props: {
               </For>
               <Show when={other()}>
                 {(o) => (
-                  <Label class="ml-6 font-normal">
-                    <input
-                      type="checkbox"
-                      checked={also()}
-                      onChange={(e) => setAlso(e.currentTarget.checked)}
-                      data-testid="link-account-also"
-                    />
-                    Also add {o().short}
-                  </Label>
+                  <div class="ml-6 flex flex-col gap-1">
+                    <Label class="font-normal">
+                      <input
+                        type="checkbox"
+                        checked={also()}
+                        onChange={(e) => setAlso(e.currentTarget.checked)}
+                        aria-describedby="link-account-also-cost"
+                        data-testid="link-account-also"
+                      />
+                      Also add {o().short}
+                    </Label>
+                    <p
+                      id="link-account-also-cost"
+                      class="text-muted-foreground m-0 text-xs"
+                      data-testid="link-account-also-cost"
+                    >
+                      {ALSO_COST_NOTE}
+                    </p>
+                  </div>
                 )}
               </Show>
             </fieldset>
@@ -298,7 +336,7 @@ export default function LinkAccountDialog(props: {
             />
             <ApiErrorAlert
               error={discard.isError && discard.error}
-              title="Couldn't discard the duplicate link"
+              title="Couldn't discard the duplicate link. The bank may still be linked and billed."
               dataTestId="link-account-discard-error"
             />
 

@@ -18,9 +18,9 @@ export type Reconnect = {
  * Success needs no exchange (the Item and its access token are unchanged), so it only
  * invalidates the Plaid queries.
  *
- * `reconnect` is a no-op while one is in progress: a second `openPlaidLink` would destroy
- * the open handler, whose `onExit` might then never fire. Callers disable their buttons on
- * `isPending` too. `openLink` is a seam for tests and Storybook.
+ * `reconnect` is a no-op while one is in progress, so only one flow runs at a time: a second
+ * `openPlaidLink` would supersede the open one (whose `onExit` then fires once). Callers disable
+ * their buttons on `isPending` too. `openLink` is a seam for tests and Storybook.
  */
 export function useReconnect(
   openLink: (opts: OpenPlaidLinkOptions) => Promise<void> = openPlaidLink,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openPlaidLink, resetPlaidLinkLoaderForTests } from '@utils/loadPlaidLink'
+import { closePlaidLink, openPlaidLink, resetPlaidLinkLoaderForTests } from '@utils/loadPlaidLink'
 
 const SCRIPT_SRC = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js'
 
@@ -125,5 +125,33 @@ describe('openPlaidLink', () => {
     await openPlaidLink({ token: 'link-2', onSuccess: vi.fn(), onExit: vi.fn() })
     expect(first.onSuccess).toHaveBeenCalledTimes(1)
     expect(first.onExit).not.toHaveBeenCalled()
+  })
+
+  it('closePlaidLink destroys the live handler without calling its onExit, and drops late callbacks', async () => {
+    const double = installPlaidDouble()
+    const flow = { onSuccess: vi.fn(), onExit: vi.fn() }
+    const p = openPlaidLink({ token: 'link-1', ...flow })
+    plaidScripts()[0]!.dispatchEvent(new Event('load'))
+    await p
+
+    closePlaidLink()
+    expect(double.destroy).toHaveBeenCalledTimes(1)
+    expect(flow.onExit).not.toHaveBeenCalled()
+
+    const config = double.create.mock.calls[0]![0]
+    config.onSuccess('public-sandbox-late', { institution: null })
+    config.onExit(null, {})
+    expect(flow.onSuccess).not.toHaveBeenCalled()
+    expect(flow.onExit).not.toHaveBeenCalled()
+
+    // Nothing live any more: a second close, and a later open, touch nothing of the closed flow.
+    closePlaidLink()
+    await openPlaidLink({ token: 'link-2', onSuccess: vi.fn(), onExit: vi.fn() })
+    expect(double.destroy).toHaveBeenCalledTimes(1)
+    expect(flow.onExit).not.toHaveBeenCalled()
+  })
+
+  it('closePlaidLink is a no-op with no live flow', () => {
+    expect(() => closePlaidLink()).not.toThrow()
   })
 })

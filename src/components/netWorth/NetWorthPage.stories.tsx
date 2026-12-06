@@ -119,11 +119,24 @@ const plaidItemsHandlers = (items: LinkedItem[]) =>
     http.get(p, () => HttpResponse.json({ items })),
   )
 
+/** `GET /plaid/items` answering 403, as a stack without the /plaid routes does. */
+const plaidItemsUnavailableHandlers = () =>
+  ['/api/v1/plaid/items', '/api/gateway/plaid/items'].map((p) =>
+    http.get(p, () => HttpResponse.json({ message: 'Forbidden' }, { status: 403 })),
+  )
+
 const handlers = (
   data: { points: NetWorthPoint[]; accounts: FinancialAccount[]; liabilities: Liability[] },
   mode: 'ok' | 'loading' | 'error',
-  items: LinkedItem[] = [],
-) => ({ msw: { handlers: [...createNetWorthHandlers(data, { mode }), ...plaidItemsHandlers(items)] } })
+  items: LinkedItem[] | 'unavailable' = [],
+) => ({
+  msw: {
+    handlers: [
+      ...createNetWorthHandlers(data, { mode }),
+      ...(items === 'unavailable' ? plaidItemsUnavailableHandlers() : plaidItemsHandlers(items)),
+    ],
+  },
+})
 
 const meta = {
   title: 'NetWorth/NetWorthPage',
@@ -148,12 +161,18 @@ export const PopulatedAdmin: Story = {
   parameters: handlers({ points: generatePoints(150), accounts, liabilities }, 'ok', linkedItems),
 }
 
+/** As an admin on a stack without the linking API: a note instead of Link, Reconnect and Remove. */
+export const AdminLinkingUnavailable: Story = {
+  args: { isAdmin: true },
+  parameters: handlers({ points: generatePoints(150), accounts, liabilities }, 'ok', 'unavailable'),
+}
+
 /** Nothing linked: the empty-state hint and no chart. */
 export const Empty: Story = {
   parameters: handlers({ points: [], accounts: [], liabilities: [] }, 'ok'),
 }
 
-/** Nothing linked, as an admin: the CLI hint plus a Link account button. */
+/** Nothing linked, as an admin: points at Link account, plus its button. */
 export const EmptyAdmin: Story = {
   args: { isAdmin: true },
   parameters: handlers({ points: [], accounts: [], liabilities: [] }, 'ok'),

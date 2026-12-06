@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/solid-query'
-import { mutationKeys } from '@api/queryKeys'
+import { mutationKeys, queryKeys } from '@api/queryKeys'
 import { invalidateAfterPlaidChange } from '@api/plaid/plaidInvalidation'
 import {
   createLinkToken,
@@ -23,6 +23,11 @@ export function useExchangePublicToken() {
     mutationFn: exchangePublicToken,
     onSuccess: () => {
       void invalidateAfterPlaidChange(queryClient)
+    },
+    // Any failure, a 409 included: a gateway timeout can answer 504 after the Item was linked,
+    // so the list must be re-read rather than trusted.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.plaidItems })
     },
   }))
 }

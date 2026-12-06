@@ -53,3 +53,12 @@ export function duplicateConflict(err: unknown): DuplicateConflict | null {
     existing: { itemId, institutionName: typeof institutionName === 'string' ? institutionName : null },
   }
 }
+
+/**
+ * Whether a `GET /plaid/items` failure means this stack has no linking API at all: the dev stack
+ * deploys no `/plaid` routes, so API Gateway answers 403 (or 404). Callers hide Link, Reconnect and
+ * Remove instead of showing an error. Every other failure is a real error.
+ */
+export function isLinkingUnavailable(err: unknown): boolean {
+  return err instanceof HttpError && (err.status === 403 || err.status === 404)
+}

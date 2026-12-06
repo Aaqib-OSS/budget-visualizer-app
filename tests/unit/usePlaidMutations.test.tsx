@@ -64,6 +64,15 @@ describe('usePlaidMutations', () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(4))
   })
 
+  it('useExchangePublicToken error still invalidates plaid items (a gateway 504 may hide a linked Item)', async () => {
+    exchangeMock.mockRejectedValue(new Error('504'))
+    const client = new QueryClient()
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const m = mountHook(() => useExchangePublicToken(), client)
+    await m.mutate({ publicToken: 'pt', institutionId: null, allowDuplicate: false }).catch(() => undefined)
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.plaidItems }))
+  })
+
   it('does not retry a failed mutation (app client defaults)', async () => {
     removeMock.mockRejectedValue(new Error('500'))
     const client = new QueryClient({

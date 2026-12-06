@@ -13,6 +13,7 @@ import {
   duplicateConflict,
   exchangePublicToken,
   fetchPlaidItems,
+  isLinkingUnavailable,
   removePlaidItem,
 } from '@api/plaid/plaidApi'
 
@@ -82,5 +83,22 @@ describe('duplicateConflict', () => {
     expect(duplicateConflict(new Error('x'))).toBeNull()
     expect(duplicateConflict(err(409, 'text'))).toBeNull()
     expect(duplicateConflict(err(409, { message: 'dup' }))).toBeNull()
+  })
+})
+
+describe('isLinkingUnavailable', () => {
+  const err = (status: number | undefined) =>
+    new HttpError({ method: 'GET', url: '/plaid/items', status, data: { message: 'x' } })
+
+  it('is true for a 403 or 404 (a stack without the /plaid routes)', () => {
+    expect(isLinkingUnavailable(err(403))).toBe(true)
+    expect(isLinkingUnavailable(err(404))).toBe(true)
+  })
+
+  it('is false for other statuses, a transport failure, a non-HttpError and no error', () => {
+    for (const status of [400, 401, 500, 502, undefined])
+      expect(isLinkingUnavailable(err(status))).toBe(false)
+    expect(isLinkingUnavailable(new Error('x'))).toBe(false)
+    expect(isLinkingUnavailable(null)).toBe(false)
   })
 })

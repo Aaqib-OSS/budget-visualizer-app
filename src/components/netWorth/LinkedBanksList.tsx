@@ -22,8 +22,9 @@ const RECONNECTED_MESSAGE = 'Reconnected — status updates after the next sync'
  *
  * `warnings` (from `itemWarnings`) render above the rows; a login-needed one gets its own
  * Reconnect. Every Reconnect and Remove shares one `useReconnect`, so all of them are disabled
- * while any reconnect is in flight or Plaid is open: a second `openPlaidLink` would destroy the
- * open handler. Reconnect uses no dialog, so no modal layer sits over Plaid's iframe.
+ * while any reconnect is in flight or Plaid is open, so only one flow runs at a time (a second
+ * `openPlaidLink` would supersede the open one). Reconnect uses no dialog, so no modal layer sits
+ * over Plaid's iframe.
  *
  * `openLink` is a seam for tests and Storybook; the app uses the default.
  */

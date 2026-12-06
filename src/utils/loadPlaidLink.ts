@@ -28,8 +28,11 @@ export type OpenPlaidLinkOptions = {
 
 let scriptPromise: Promise<PlaidGlobal> | null = null
 
-/** The live Link flow: its handler, and how to unwind it if a later call supersedes it. */
-let current: { handler: PlaidHandler; supersede: () => void } | null = null
+/**
+ * The live Link flow: how to unwind it if a later call supersedes it (its caller gets `onExit`),
+ * and how to close it for a caller that is going away (no callback at all).
+ */
+let current: { supersede: () => void; close: () => void } | null = null
 
 function loadScript(): Promise<PlaidGlobal> {
   scriptPromise ??= new Promise<PlaidGlobal>((resolve, reject) => {
@@ -85,7 +88,6 @@ export async function openPlaidLink({ token, onSuccess, onExit }: OpenPlaidLinkO
     },
   })
   current = {
-    handler,
     supersede: () => {
       superseded = true
       if (!finished) {
@@ -94,8 +96,23 @@ export async function openPlaidLink({ token, onSuccess, onExit }: OpenPlaidLinkO
       }
       handler.destroy()
     },
+    close: () => {
+      superseded = true
+      finished = true
+      handler.destroy()
+    },
   }
   handler.open()
+}
+
+/**
+ * Close the live Link flow, if any, for a caller that is unmounting: destroys the handler and drops
+ * every later callback, without calling `onExit` (its owner is gone). Callers must only close a
+ * flow they opened.
+ */
+export function closePlaidLink(): void {
+  current?.close()
+  current = null
 }
 
 /** Test-only: forget the memoised script load and the live handler. */
