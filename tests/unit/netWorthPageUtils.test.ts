@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { FinancialAccount, NetWorthPoint } from '@types'
-import { changeSince, groupAccounts, netWorthRange } from '@components/netWorth/netWorthPageUtils'
+import {
+  changeSince,
+  groupAccounts,
+  itemWarnings,
+  netWorthRange,
+} from '@components/netWorth/netWorthPageUtils'
 
 const pt = (date: string, netWorth: number): NetWorthPoint => ({
   date,
@@ -13,6 +18,7 @@ const pt = (date: string, netWorth: number): NetWorthPoint => ({
 
 const acct = (id: number, over: Partial<FinancialAccount> = {}): FinancialAccount => ({
   id,
+  itemId: `item-${id}`,
   name: `Account ${id}`,
   officialName: null,
   mask: null,
@@ -78,5 +84,74 @@ describe('netWorthRange', () => {
   it('uses the New York date, 365 days back', () => {
     // 03:00 UTC on Dec 2 is still Dec 1 in New York.
     expect(netWorthRange(new Date('2026-12-02T03:00:00Z'))).toEqual({ from: '2025-12-01', to: '2026-12-01' })
+  })
+})
+
+describe('itemWarnings', () => {
+  const loginNeeded = { code: 'ITEM_LOGIN_REQUIRED', message: 'login' }
+
+  it('itemWarnings keeps two Items at one institution separate', () => {
+    const warnings = itemWarnings([
+      acct(1, {
+        itemId: 'item-a',
+        institutionName: 'First Bank',
+        itemStatus: 'error',
+        itemError: loginNeeded,
+      }),
+      acct(2, {
+        itemId: 'item-b',
+        institutionName: 'First Bank',
+        itemStatus: 'error',
+        itemError: loginNeeded,
+      }),
+    ])
+    expect(warnings.map((w) => w.itemId)).toEqual(['item-a', 'item-b'])
+  })
+
+  it('groups the accounts of one Item into a single warning dated by its latest balance', () => {
+    expect(
+      itemWarnings([
+        acct(1, {
+          itemId: 'item-a',
+          institutionName: 'First Bank',
+          itemStatus: 'error',
+          itemError: loginNeeded,
+          latestBalanceDate: '2026-11-12',
+        }),
+        acct(2, {
+          itemId: 'item-a',
+          institutionName: 'First Bank',
+          itemStatus: 'error',
+          itemError: loginNeeded,
+          latestBalanceDate: '2026-11-20',
+        }),
+        acct(3, { itemId: 'item-ok' }),
+      ]),
+    ).toEqual([
+      { itemId: 'item-a', text: 'First Bank: login needed (since 2026-11-20)', loginRequired: true },
+    ])
+  })
+
+  it('keeps the sync-failed format for other codes and omits "since" without a balance date', () => {
+    expect(
+      itemWarnings([
+        acct(1, {
+          itemId: 'item-a',
+          institutionName: null,
+          itemStatus: 'error',
+          itemError: { code: 'INSTITUTION_DOWN', message: 'down' },
+        }),
+        acct(2, {
+          itemId: 'item-b',
+          institutionName: 'Tartan',
+          itemStatus: 'error',
+          itemError: loginNeeded,
+          latestBalanceDate: null,
+        }),
+      ]),
+    ).toEqual([
+      { itemId: 'item-a', text: 'Linked institution: sync failed (INSTITUTION_DOWN)', loginRequired: false },
+      { itemId: 'item-b', text: 'Tartan: login needed', loginRequired: true },
+    ])
   })
 })

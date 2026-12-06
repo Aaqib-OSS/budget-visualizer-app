@@ -329,6 +329,7 @@ export interface NetWorthPoint {
 
 export interface FinancialAccount {
   id: number
+  itemId: string
   name: string
   officialName: string | null
   mask: string | null
@@ -363,3 +364,22 @@ export interface Liability {
 }
 
 export * from './observability'
+
+export type LinkProduct = 'investments' | 'liabilities' | 'identity'
+
+export type LinkedItem = {
+  itemId: string
+  institutionId: string | null
+  institutionName: string | null
+}
+
+export type ExchangeResult = {
+  itemId: string
+  institutionName: string | null
+  synced: boolean
+}
+
+export type DuplicateConflict = {
+  message: string
+  existing: { itemId: string; institutionName: string | null }
+}

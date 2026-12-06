@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
+import { http, HttpResponse } from 'msw'
 import { createNetWorthHandlers } from '@mocks/storybookNetWorthHandlers'
-import type { FinancialAccount, Liability, NetWorthPoint } from '@types'
+import type { FinancialAccount, Liability, LinkedItem, NetWorthPoint } from '@types'
 import NetWorthPage from './NetWorthPage'
 import { netWorthRange } from './netWorthPageUtils'
 
@@ -26,6 +27,7 @@ function generatePoints(days: number): NetWorthPoint[] {
 
 const account = (id: number, over: Partial<FinancialAccount>): FinancialAccount => ({
   id,
+  itemId: `item-${id}`,
   name: `Account ${id}`,
   officialName: null,
   mask: '0000',
@@ -106,16 +108,43 @@ const liabilities: Liability[] = [
   },
 ]
 
+const linkedItems: LinkedItem[] = [
+  { itemId: 'item-1', institutionId: 'ins_109508', institutionName: 'First Platypus Bank' },
+  { itemId: 'item-2', institutionId: 'ins_109511', institutionName: 'Tartan Bank' },
+]
+
+/** `GET /plaid/items` for the admin's linked-banks list, under both API prefixes. */
+const plaidItemsHandlers = (items: LinkedItem[]) =>
+  ['/api/v1/plaid/items', '/api/gateway/plaid/items'].map((p) =>
+    http.get(p, () => HttpResponse.json({ items })),
+  )
+
+/** `GET /plaid/items` answering 403, as a stack without the /plaid routes does. */
+const plaidItemsUnavailableHandlers = () =>
+  ['/api/v1/plaid/items', '/api/gateway/plaid/items'].map((p) =>
+    http.get(p, () => HttpResponse.json({ message: 'Forbidden' }, { status: 403 })),
+  )
+
 const handlers = (
   data: { points: NetWorthPoint[]; accounts: FinancialAccount[]; liabilities: Liability[] },
   mode: 'ok' | 'loading' | 'error',
-) => ({ msw: { handlers: createNetWorthHandlers(data, { mode }) } })
+  items: LinkedItem[] | 'unavailable' = [],
+) => ({
+  msw: {
+    handlers: [
+      ...createNetWorthHandlers(data, { mode }),
+      ...(items === 'unavailable' ? plaidItemsUnavailableHandlers() : plaidItemsHandlers(items)),
+    ],
+  },
+})
 
 const meta = {
   title: 'NetWorth/NetWorthPage',
   component: NetWorthPage,
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen' },
+  // Pinned, so a story never depends on who is signed in to Storybook.
+  args: { isAdmin: false },
 } satisfies Meta<typeof NetWorthPage>
 
 export default meta
@@ -126,8 +155,26 @@ export const Populated: Story = {
   parameters: handlers({ points: generatePoints(150), accounts, liabilities }, 'ok'),
 }
 
+/** As an admin: Link account, and the linked banks with Reconnect and Remove (the warning moves there). */
+export const PopulatedAdmin: Story = {
+  args: { isAdmin: true },
+  parameters: handlers({ points: generatePoints(150), accounts, liabilities }, 'ok', linkedItems),
+}
+
+/** As an admin on a stack without the linking API: a note instead of Link, Reconnect and Remove. */
+export const AdminLinkingUnavailable: Story = {
+  args: { isAdmin: true },
+  parameters: handlers({ points: generatePoints(150), accounts, liabilities }, 'ok', 'unavailable'),
+}
+
 /** Nothing linked: the empty-state hint and no chart. */
 export const Empty: Story = {
+  parameters: handlers({ points: [], accounts: [], liabilities: [] }, 'ok'),
+}
+
+/** Nothing linked, as an admin: points at Link account, plus its button. */
+export const EmptyAdmin: Story = {
+  args: { isAdmin: true },
   parameters: handlers({ points: [], accounts: [], liabilities: [] }, 'ok'),
 }
 

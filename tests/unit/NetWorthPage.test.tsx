@@ -1,18 +1,34 @@
-import { cleanup, render, screen } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library'
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FinancialAccount, Liability, NetWorthPoint } from '@types'
+import { HttpError } from '@api/HttpError'
+import { shouldRetryQuery } from '@api/shouldRetryQuery'
+import { setAuthState } from '@stores/authStore'
+import type { FinancialAccount, Liability, NetWorthPoint, User } from '@types'
 
 const mocks = vi.hoisted(() => ({
   fetchNetWorth: vi.fn(),
   fetchFinancialAccounts: vi.fn(),
   fetchLiabilities: vi.fn(),
+  fetchPlaidItems: vi.fn(),
 }))
 vi.mock('@api/netWorth/fetchNetWorth', () => ({ fetchNetWorth: mocks.fetchNetWorth }))
 vi.mock('@api/netWorth/fetchFinancialAccounts', () => ({
   fetchFinancialAccounts: mocks.fetchFinancialAccounts,
 }))
 vi.mock('@api/netWorth/fetchLiabilities', () => ({ fetchLiabilities: mocks.fetchLiabilities }))
+vi.mock('@api/plaid/plaidApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@api/plaid/plaidApi')>()),
+  fetchPlaidItems: mocks.fetchPlaidItems,
+}))
+
+function setRole(role: User['role']) {
+  setAuthState((s) => {
+    s.user.role = role
+  })
+  flush()
+}
 
 // jsdom has no ResizeObserver; the chart's size hook needs one. This stub never fires, so the chart
 // component mounts (its svg element exists) but createNetWorthChart never draws into it.
@@ -38,6 +54,7 @@ const point = (date: string, netWorth: number): NetWorthPoint => ({
 
 const acct = (id: number, over: Partial<FinancialAccount> = {}): FinancialAccount => ({
   id,
+  itemId: `item-${id}`,
   name: `Account ${id}`,
   officialName: null,
   mask: '0000',
@@ -56,9 +73,9 @@ const acct = (id: number, over: Partial<FinancialAccount> = {}): FinancialAccoun
   ...over,
 })
 
-function renderPage() {
+function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(() => (
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <NetWorthPage />
     </QueryClientProvider>
   ))
@@ -67,10 +84,130 @@ function renderPage() {
 describe('NetWorthPage', () => {
   beforeEach(() => {
     mocks.fetchLiabilities.mockResolvedValue([] as Liability[])
+    mocks.fetchPlaidItems.mockResolvedValue([])
   })
   afterEach(() => {
     cleanup()
     vi.clearAllMocks()
+    setRole('guest')
+  })
+
+  const loginNeeded = () =>
+    acct(1, {
+      institutionName: 'First Bank',
+      itemStatus: 'error',
+      itemError: { code: 'ITEM_LOGIN_REQUIRED', message: 'login' },
+    })
+
+  it('non-admin sees no Link account button and no LinkedBanksList', async () => {
+    setRole('user')
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([loginNeeded()])
+    renderPage()
+    const list = await screen.findByTestId('net-worth-warnings')
+    // The page's own warning list, without a Reconnect.
+    expect(within(list).getByText(/First Bank: login needed/)).toBeInTheDocument()
+    expect(within(list).queryByRole('button')).toBeNull()
+    expect(screen.queryByTestId('net-worth-link-account')).toBeNull()
+    expect(screen.queryByTestId('linked-banks')).toBeNull()
+    expect(mocks.fetchPlaidItems).not.toHaveBeenCalled()
+  })
+
+  it('non-admin empty state has no CLI instruction and no Link account button', async () => {
+    setRole('user')
+    mocks.fetchNetWorth.mockResolvedValue([])
+    mocks.fetchFinancialAccounts.mockResolvedValue([])
+    renderPage()
+    const empty = await screen.findByTestId('net-worth-empty-state')
+    expect(empty).toHaveTextContent('No linked accounts yet.')
+    expect(empty).not.toHaveTextContent('plaid:link')
+    expect(empty).not.toHaveTextContent('Link account')
+    expect(screen.queryByTestId('net-worth-link-account')).toBeNull()
+  })
+
+  it('admin sees Link account, LinkedBanksList, and each warning once (with Reconnect)', async () => {
+    setRole('admin')
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([loginNeeded()])
+    mocks.fetchPlaidItems.mockResolvedValue([
+      { itemId: 'item-1', institutionId: 'ins_1', institutionName: 'First Bank' },
+    ])
+    renderPage()
+    expect(await screen.findByTestId('linked-bank-item-1')).toBeInTheDocument()
+    expect(await screen.findByTestId('item-warning-reconnect-item-1')).toBeInTheDocument()
+    expect(screen.getAllByText(/First Bank: login needed/)).toHaveLength(1)
+    expect(screen.queryByTestId('net-worth-warnings')).toBeNull()
+    expect(screen.getAllByTestId('net-worth-link-account')).toHaveLength(1)
+  })
+
+  it('admin empty state points at Link account, whose button opens the dialog', async () => {
+    setRole('admin')
+    mocks.fetchNetWorth.mockResolvedValue([])
+    mocks.fetchFinancialAccounts.mockResolvedValue([])
+    renderPage()
+    const empty = await screen.findByTestId('net-worth-empty-state')
+    expect(empty).toHaveTextContent('No linked accounts yet. Use Link account to add one.')
+    expect(empty).not.toHaveTextContent('plaid:link')
+    const buttons = screen.getAllByTestId('net-worth-link-account')
+    expect(buttons).toHaveLength(1)
+    expect(empty).toContainElement(buttons[0]!)
+    expect(screen.queryByTestId('link-account-dialog')).toBeNull()
+    fireEvent.click(buttons[0]!)
+    expect(await screen.findByTestId('link-account-dialog')).toBeInTheDocument()
+  })
+
+  const unavailable = (status: number) =>
+    new HttpError({ method: 'GET', url: '/plaid/items', status, data: { message: 'Forbidden' } })
+
+  it.each([403, 404])(
+    'admin: a %i from /plaid/items means linking is unavailable here (note, no Link/Reconnect/Remove, no retry)',
+    async (status) => {
+      setRole('admin')
+      mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+      mocks.fetchFinancialAccounts.mockResolvedValue([loginNeeded()])
+      mocks.fetchPlaidItems.mockRejectedValue(unavailable(status))
+      // The app's own retry policy, so "no retry" is the real behaviour, not the test default.
+      renderPage(new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery, retryDelay: 1 } } }))
+
+      expect(await screen.findByTestId('net-worth-linking-unavailable')).toHaveTextContent(
+        "Linking isn't available in this environment.",
+      )
+      expect(screen.queryByTestId('net-worth-link-account')).toBeNull()
+      expect(screen.queryByTestId('linked-banks')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
+      expect(screen.queryByTestId('linked-banks-load-error')).toBeNull()
+      // With the list gone, the page shows the warnings itself (without a Reconnect).
+      const list = screen.getByTestId('net-worth-warnings')
+      expect(within(list).getByText(/First Bank: login needed/)).toBeInTheDocument()
+      expect(within(list).queryByRole('button')).toBeNull()
+      await new Promise((r) => setTimeout(r, 30))
+      expect(mocks.fetchPlaidItems).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('admin empty state with linking unavailable has no Link account button or instruction', async () => {
+    setRole('admin')
+    mocks.fetchNetWorth.mockResolvedValue([])
+    mocks.fetchFinancialAccounts.mockResolvedValue([])
+    mocks.fetchPlaidItems.mockRejectedValue(unavailable(403))
+    renderPage()
+    expect(await screen.findByTestId('net-worth-linking-unavailable')).toBeInTheDocument()
+    const empty = screen.getByTestId('net-worth-empty-state')
+    expect(empty).toHaveTextContent('No linked accounts yet.')
+    expect(empty).not.toHaveTextContent('Link account')
+    expect(screen.queryByTestId('net-worth-link-account')).toBeNull()
+  })
+
+  it('admin: any other /plaid/items failure keeps linking and shows the load error', async () => {
+    setRole('admin')
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([acct(1)])
+    mocks.fetchPlaidItems.mockRejectedValue(unavailable(500))
+    renderPage()
+    expect(await screen.findByTestId('linked-banks-load-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('net-worth-linking-unavailable')).toBeNull()
+    expect(screen.getByTestId('net-worth-link-account')).toBeInTheDocument()
   })
 
   it('shows one login-needed row per errored Item with the institution name', async () => {
@@ -154,7 +291,7 @@ describe('NetWorthPage', () => {
     mocks.fetchFinancialAccounts.mockResolvedValue([])
     const { container } = renderPage()
     expect(await screen.findByText(/No linked accounts yet/)).toBeInTheDocument()
-    expect(screen.getByText(/bun run plaid:link/)).toBeInTheDocument()
+    expect(screen.queryByText(/plaid:link/)).toBeNull()
     expect(container.querySelector('svg')).toBeNull()
   })
 

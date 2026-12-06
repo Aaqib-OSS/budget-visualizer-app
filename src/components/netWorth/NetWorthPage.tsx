@@ -1,49 +1,42 @@
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { useQuery } from '@tanstack/solid-query'
 import { fetchFinancialAccounts } from '@api/netWorth/fetchFinancialAccounts'
 import { fetchLiabilities } from '@api/netWorth/fetchLiabilities'
 import { fetchNetWorth } from '@api/netWorth/fetchNetWorth'
 import { settledData } from '@api/helpers/settledData'
+import { fetchPlaidItems, isLinkingUnavailable } from '@api/plaid/plaidApi'
 import { queryKeys } from '@api/queryKeys'
 import { extractApiErrorMessage } from '@api/extractApiErrorMessage'
 import NetWorthChart from '@charts/NetWorthChart'
 import { Alert, AlertDescription } from '@components/ui/alert'
+import { Button } from '@components/ui/button'
 import { Skeleton } from '@components/ui/skeleton'
 import { WarningTriangleIcon } from '@shared/icons'
-import type { FinancialAccount, Liability } from '@types'
+import { authState } from '@stores/authStore'
+import type { Liability } from '@types'
 import { formatUsd, formatUsdAbs } from '@utils/formatUsd'
 import AccountList from './AccountList'
-import { changeSince, groupAccounts, netWorthRange } from './netWorthPageUtils'
+import ItemWarningRow from './ItemWarningRow'
+import LinkAccountDialog from './LinkAccountDialog'
+import LinkedBanksList from './LinkedBanksList'
+import { changeSince, groupAccounts, itemWarnings, netWorthRange } from './netWorthPageUtils'
 
 /**
- * One warning per Item (not per account): one per institution and error code.
+ * Admins also get Link account (header, or in the empty state) and the linked-banks list with
+ * Reconnect and Remove. The list renders the per-Item warnings itself, each login-needed one with
+ * a Reconnect, so for admins the page's own warning list is hidden; otherwise every warning would
+ * show twice. The admin check is UX only: the backend enforces it with a 403.
  *
- * "Since" is the latest `latestBalanceDate` in the group (the as-of date of the last successful
- * snapshot, a New York calendar day), not `lastSyncedAt`: the backend also advances that for
- * the error file the fetcher writes each day for a broken Item, so it would always read today.
+ * A stack without the linking API (the dev stack deploys no `/plaid` routes) answers
+ * `GET /plaid/items` with 403 or 404. Then linking is "not available in this environment": a muted
+ * note replaces Link account and the linked-banks list, and the page shows the warnings itself.
+ * The 4xx is never retried (`shouldRetryQuery`).
+ *
+ * `isAdmin` overrides the role check for Storybook; the app leaves it unset.
  */
-function itemWarnings(accounts: FinancialAccount[]): string[] {
-  // Accounts carry no Item id, so two separate Items at one institution with the same error
-  // code collapse into a single row here.
-  const groups = new Map<string, { institution: string; code: string; since: string | null }>()
-  for (const a of accounts) {
-    if (a.itemStatus !== 'error') continue
-    const code = a.itemError?.code ?? 'unknown'
-    const institution = a.institutionName ?? 'Linked institution'
-    const key = `${institution}|${code}`
-    const g = groups.get(key) ?? { institution, code, since: null }
-    // YYYY-MM-DD strings sort chronologically.
-    if (a.latestBalanceDate && (!g.since || a.latestBalanceDate > g.since)) g.since = a.latestBalanceDate
-    groups.set(key, g)
-  }
-  return [...groups.values()].map(({ institution, code, since }) => {
-    if (code !== 'ITEM_LOGIN_REQUIRED') return `${institution}: sync failed (${code})`
-    const sinceNote = since ? ` (since ${since})` : ''
-    return `${institution}: login needed${sinceNote}`
-  })
-}
-
-export default function NetWorthPage() {
+export default function NetWorthPage(props: { isAdmin?: boolean }) {
+  const isAdmin = () => props.isAdmin ?? authState.user.role === 'admin'
+  const [linkOpen, setLinkOpen] = createSignal(false)
   const range = netWorthRange()
   const pointsQuery = useQuery(() => ({
     queryKey: queryKeys.netWorth.range(range.from, range.to),
@@ -57,6 +50,14 @@ export default function NetWorthPage() {
     queryKey: queryKeys.liabilities,
     queryFn: fetchLiabilities,
   }))
+  // Shared with LinkedBanksList and the dialog (same key): one request decides availability.
+  const plaidItemsQuery = useQuery(() => ({
+    queryKey: queryKeys.plaidItems,
+    queryFn: fetchPlaidItems,
+    enabled: isAdmin(),
+  }))
+  /** Admin, on a stack that serves the linking API (or has not answered yet). */
+  const canLink = () => isAdmin() && !(plaidItemsQuery.isError && isLinkingUnavailable(plaidItemsQuery.error))
 
   const points = () => settledData(pointsQuery) ?? []
   const groups = createMemo(() => groupAccounts(settledData(accountsQuery) ?? []))
@@ -72,6 +73,7 @@ export default function NetWorthPage() {
     const g = groups()
     return g.assets.length + g.debts.length + g.excluded.length > 0
   }
+  const showEmptyState = () => accountsQuery.isSuccess && pointsQuery.isSuccess && !hasAccounts()
   const isPending = () => pointsQuery.isPending || accountsQuery.isPending
   const error = () => {
     if (pointsQuery.isError) return pointsQuery.error
@@ -79,10 +81,20 @@ export default function NetWorthPage() {
     return null
   }
 
+  const linkButton = () => (
+    <Button size="sm" onClick={() => setLinkOpen(true)} data-testid="net-worth-link-account">
+      Link account
+    </Button>
+  )
+
   return (
     <div class="flex flex-col gap-6" data-testid="net-worth-page">
       <header>
-        <h2 class="text-foreground mt-0 mb-1 text-2xl font-semibold">Net worth</h2>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-foreground mt-0 mb-1 text-2xl font-semibold">Net worth</h2>
+          {/* The empty state carries its own button, so the header's stays out of it. */}
+          <Show when={canLink() && !showEmptyState()}>{linkButton()}</Show>
+        </div>
         <Show when={latest()}>
           {(p) => (
             <p class="text-foreground m-0 text-3xl font-semibold tabular-nums" data-testid="net-worth-total">
@@ -116,16 +128,10 @@ export default function NetWorthPage() {
         </output>
       </Show>
 
-      <Show when={warnings().length > 0}>
+      <Show when={!canLink() && warnings().length > 0}>
         <output class="block" data-testid="net-worth-warnings">
           <ul class="m-0 flex list-none flex-col gap-1 p-0">
-            <For each={warnings()}>
-              {(w) => (
-                <li class="text-caution-foreground text-sm font-medium">
-                  <span aria-hidden="true">⚠</span> {w}
-                </li>
-              )}
-            </For>
+            <For each={warnings()}>{(w) => <ItemWarningRow warning={w} />}</For>
           </ul>
         </output>
       </Show>
@@ -140,9 +146,12 @@ export default function NetWorthPage() {
         <Show
           when={hasAccounts()}
           fallback={
-            <p class="text-muted-foreground m-0 text-sm" data-testid="net-worth-empty-state">
-              No linked accounts yet. Run <code>bun run plaid:link</code> in resourceQuerier to add one.
-            </p>
+            <div class="flex flex-col items-start gap-2" data-testid="net-worth-empty-state">
+              <p class="text-muted-foreground m-0 text-sm">
+                No linked accounts yet.{canLink() ? ' Use Link account to add one.' : ''}
+              </p>
+              <Show when={canLink()}>{linkButton()}</Show>
+            </div>
           }
         >
           <div class="grid gap-6 md:grid-cols-2">
@@ -186,6 +195,18 @@ export default function NetWorthPage() {
             </section>
           </Show>
         </Show>
+      </Show>
+
+      {/* Outside the accounts Show: a just-linked bank with no accounts yet still lists here, and
+          the dialog stays mounted while its import makes the empty state give way to accounts. */}
+      <Show when={canLink()}>
+        <LinkedBanksList warnings={warnings()} />
+        <LinkAccountDialog open={linkOpen()} onOpenChange={setLinkOpen} />
+      </Show>
+      <Show when={isAdmin() && !canLink()}>
+        <p class="text-muted-foreground m-0 text-sm" data-testid="net-worth-linking-unavailable">
+          Linking isn't available in this environment.
+        </p>
       </Show>
     </div>
   )

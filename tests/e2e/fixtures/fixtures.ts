@@ -30,6 +30,7 @@ import { CategoryTreeSelectDialog } from '../pages/CategoryTreeSelectDialog'
 import { MonthSummaryTablePage } from '../pages/MonthSummaryTablePage'
 import { WeekSummaryTablePage } from '../pages/WeekSummaryTablePage'
 import { ObservabilityPage } from '../pages/ObservabilityPage'
+import { NetWorthLinkPage } from '../pages/NetWorthLinkPage'
 
 type Fixtures = {
   loginPage: LoginPage
@@ -54,6 +55,7 @@ type Fixtures = {
   monthSummaryTablePage: MonthSummaryTablePage
   weekSummaryTablePage: WeekSummaryTablePage
   observabilityPage: ObservabilityPage
+  netWorthLinkPage: NetWorthLinkPage
 }
 
 /**
@@ -134,6 +136,9 @@ const pageObjectFixtures: PlaywrightFixtures<
   },
   observabilityPage: async ({ page }, use) => {
     await use(new ObservabilityPage(page))
+  },
+  netWorthLinkPage: async ({ page }, use) => {
+    await use(new NetWorthLinkPage(page))
   },
 }
 

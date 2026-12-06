@@ -46,3 +46,36 @@ export function netWorthRange(now: Date = new Date()): { from: string; to: strin
   const from = new Date(toUtcMs(to) - 365 * DAY_MS).toISOString().slice(0, 10)
   return { from, to }
 }
+
+/** One warning per broken Plaid Item. `loginRequired` marks the ones update-mode Link can fix. */
+export type ItemWarning = { itemId: string; text: string; loginRequired: boolean }
+
+/**
+ * One warning per Item (not per account), so two Items at one institution stay separate.
+ *
+ * "Since" is the latest `latestBalanceDate` among the Item's accounts (the as-of date of the
+ * last successful snapshot, a New York calendar day), not `lastSyncedAt`: the backend also
+ * advances that for the error file the fetcher writes each day for a broken Item, so it would
+ * always read today.
+ */
+export function itemWarnings(accounts: FinancialAccount[]): ItemWarning[] {
+  const groups = new Map<string, { institution: string; code: string; since: string | null }>()
+  for (const a of accounts) {
+    if (a.itemStatus !== 'error') continue
+    const g = groups.get(a.itemId) ?? {
+      institution: a.institutionName ?? 'Linked institution',
+      code: a.itemError?.code ?? 'unknown',
+      since: null,
+    }
+    // YYYY-MM-DD strings sort chronologically.
+    if (a.latestBalanceDate && (!g.since || a.latestBalanceDate > g.since)) g.since = a.latestBalanceDate
+    groups.set(a.itemId, g)
+  }
+  return [...groups].map(([itemId, { institution, code, since }]) => {
+    if (code !== 'ITEM_LOGIN_REQUIRED') {
+      return { itemId, text: `${institution}: sync failed (${code})`, loginRequired: false }
+    }
+    const sinceNote = since ? ` (since ${since})` : ''
+    return { itemId, text: `${institution}: login needed${sinceNote}`, loginRequired: true }
+  })
+}

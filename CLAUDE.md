@@ -157,7 +157,7 @@ Set in `@api/queryClient` defaults; don't override per-call without a stated rea
 
 ## Content Security Policy
 
-The production `index.html` gets a CSP injected by the `csp-meta-tags` plugin in `vite.config.ts` (build-only — the dev server needs its inline HMR preamble and websocket).
+The production `index.html` gets a CSP injected by the `csp-meta-tags` plugin in `vite.config.ts` (build-only — the dev server needs its inline HMR preamble and websocket). The directives come from `cspDirectives()` in **`csp.node.ts`** (unit-tested in `tests/unit/cspDirectives.test.ts`).
 
 `script-src 'self'` and `connect-src` do the real work: the bearer token is in `localStorage`, so restricting both where script comes from and where the page may send data is what stops an injected script from stealing it.
 
@@ -166,7 +166,9 @@ The production `index.html` gets a CSP injected by the `csp-meta-tags` plugin in
 - The **API origin**, derived from `VITE_APIGATEWAY_URL` via `loadEnv` — the same variable `src/constants.ts` builds the client `baseURL` from, so the policy cannot drift from the URL the app calls. Use `loadEnv`, never plain `process.env`: `process.env` does not see `.env` files, while the client does via `import.meta.env`, so the allowlist would silently omit the real host. When the variable is unset the client uses a relative `/api/v1`, covered by `'self'`.
 - The **presigned CSV upload host** (`CSV_UPLOAD_ORIGINS`). resourceQuerier signs a `PutObjectCommand` against the bucket in SSM `/dev/resourceQuerier/s3/transactionsBucket` — currently `transactions-bucket` in `us-east-1`. **If that bucket or region changes, update `CSV_UPLOAD_ORIGINS` or CSV import breaks in production only.** Path-style S3 URLs are deliberately excluded; they would allowlist every bucket on the endpoint.
 
-Adding any new network destination, inline script, or third-party host means updating `cspDirectives()` — otherwise it works in dev (no CSP there) and fails in prod.
+**Plaid Link is the one third-party host:** `script-src` and `frame-src` allow `https://cdn.plaid.com` (Link's script and the iframe it renders). That is an accepted token-exposure trade-off: Plaid's script runs on the origin that holds the bearer token. It is accepted because it is Plaid's own script, Link is admin-only, and `loadPlaidLink` injects it only when the admin clicks Link (or Reconnect), never on page load. Don't load it anywhere else.
+
+Adding any new network destination, inline script, or third-party host means updating `cspDirectives()` in `csp.node.ts` — otherwise it works in dev (no CSP there) and fails in prod.
 
 Still **no `default-src`**: it would inherit into directives this app hasn't been audited against — `style-src` in particular, since d3 sets inline styles.
 
