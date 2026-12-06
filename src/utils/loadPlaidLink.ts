@@ -27,7 +27,9 @@ export type OpenPlaidLinkOptions = {
 }
 
 let scriptPromise: Promise<PlaidGlobal> | null = null
-let currentHandler: PlaidHandler | null = null
+
+/** The live Link flow: its handler, and how to unwind it if a later call supersedes it. */
+let current: { handler: PlaidHandler; supersede: () => void } | null = null
 
 function loadScript(): Promise<PlaidGlobal> {
   scriptPromise ??= new Promise<PlaidGlobal>((resolve, reject) => {
@@ -55,20 +57,49 @@ function loadScript(): Promise<PlaidGlobal> {
   return scriptPromise
 }
 
+/**
+ * Open Plaid Link. Only one handler lives at a time: a second call destroys the first. Before
+ * that, the superseded flow gets its `onExit` (once, and only if Plaid had not already called
+ * back), so its caller unwinds instead of waiting forever with its buttons disabled. Any later
+ * callback from the destroyed handler is dropped.
+ */
 export async function openPlaidLink({ token, onSuccess, onExit }: OpenPlaidLinkOptions): Promise<void> {
   const plaid = await loadScript()
-  currentHandler?.destroy()
-  currentHandler = plaid.create({
+  current?.supersede()
+  current = null
+
+  /** Set once Plaid calls back or a later call supersedes this flow; later callbacks are dropped. */
+  let finished = false
+  let superseded = false
+  const handler = plaid.create({
     token,
-    onSuccess: (publicToken, metadata) =>
-      onSuccess(publicToken, metadata.institution?.institution_id ?? null),
-    onExit: () => onExit(),
+    onSuccess: (publicToken, metadata) => {
+      if (superseded) return
+      finished = true
+      onSuccess(publicToken, metadata.institution?.institution_id ?? null)
+    },
+    onExit: () => {
+      if (superseded) return
+      finished = true
+      onExit()
+    },
   })
-  currentHandler.open()
+  current = {
+    handler,
+    supersede: () => {
+      superseded = true
+      if (!finished) {
+        finished = true
+        onExit()
+      }
+      handler.destroy()
+    },
+  }
+  handler.open()
 }
 
 /** Test-only: forget the memoised script load and the live handler. */
 export function resetPlaidLinkLoaderForTests(): void {
   scriptPromise = null
-  currentHandler = null
+  current = null
 }

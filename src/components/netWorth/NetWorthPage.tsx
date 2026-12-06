@@ -1,4 +1,4 @@
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { useQuery } from '@tanstack/solid-query'
 import { fetchFinancialAccounts } from '@api/netWorth/fetchFinancialAccounts'
 import { fetchLiabilities } from '@api/netWorth/fetchLiabilities'
@@ -8,15 +8,29 @@ import { queryKeys } from '@api/queryKeys'
 import { extractApiErrorMessage } from '@api/extractApiErrorMessage'
 import NetWorthChart from '@charts/NetWorthChart'
 import { Alert, AlertDescription } from '@components/ui/alert'
+import { Button } from '@components/ui/button'
 import { Skeleton } from '@components/ui/skeleton'
 import { WarningTriangleIcon } from '@shared/icons'
+import { authState } from '@stores/authStore'
 import type { Liability } from '@types'
 import { formatUsd, formatUsdAbs } from '@utils/formatUsd'
 import AccountList from './AccountList'
 import ItemWarningRow from './ItemWarningRow'
+import LinkAccountDialog from './LinkAccountDialog'
+import LinkedBanksList from './LinkedBanksList'
 import { changeSince, groupAccounts, itemWarnings, netWorthRange } from './netWorthPageUtils'
 
-export default function NetWorthPage() {
+/**
+ * Admins also get Link account (header, or in the empty state) and the linked-banks list with
+ * Reconnect and Remove. The list renders the per-Item warnings itself, each login-needed one with
+ * a Reconnect, so for admins the page's own warning list is hidden; otherwise every warning would
+ * show twice. The admin check is UX only: the backend enforces it with a 403.
+ *
+ * `isAdmin` overrides the role check for Storybook; the app leaves it unset.
+ */
+export default function NetWorthPage(props: { isAdmin?: boolean }) {
+  const isAdmin = () => props.isAdmin ?? authState.user.role === 'admin'
+  const [linkOpen, setLinkOpen] = createSignal(false)
   const range = netWorthRange()
   const pointsQuery = useQuery(() => ({
     queryKey: queryKeys.netWorth.range(range.from, range.to),
@@ -45,6 +59,7 @@ export default function NetWorthPage() {
     const g = groups()
     return g.assets.length + g.debts.length + g.excluded.length > 0
   }
+  const showEmptyState = () => accountsQuery.isSuccess && pointsQuery.isSuccess && !hasAccounts()
   const isPending = () => pointsQuery.isPending || accountsQuery.isPending
   const error = () => {
     if (pointsQuery.isError) return pointsQuery.error
@@ -52,10 +67,20 @@ export default function NetWorthPage() {
     return null
   }
 
+  const linkButton = () => (
+    <Button size="sm" onClick={() => setLinkOpen(true)} data-testid="net-worth-link-account">
+      Link account
+    </Button>
+  )
+
   return (
     <div class="flex flex-col gap-6" data-testid="net-worth-page">
       <header>
-        <h2 class="text-foreground mt-0 mb-1 text-2xl font-semibold">Net worth</h2>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-foreground mt-0 mb-1 text-2xl font-semibold">Net worth</h2>
+          {/* The empty state carries its own button, so the header's stays out of it. */}
+          <Show when={isAdmin() && !showEmptyState()}>{linkButton()}</Show>
+        </div>
         <Show when={latest()}>
           {(p) => (
             <p class="text-foreground m-0 text-3xl font-semibold tabular-nums" data-testid="net-worth-total">
@@ -89,7 +114,7 @@ export default function NetWorthPage() {
         </output>
       </Show>
 
-      <Show when={warnings().length > 0}>
+      <Show when={!isAdmin() && warnings().length > 0}>
         <output class="block" data-testid="net-worth-warnings">
           <ul class="m-0 flex list-none flex-col gap-1 p-0">
             <For each={warnings()}>{(w) => <ItemWarningRow warning={w} />}</For>
@@ -107,9 +132,12 @@ export default function NetWorthPage() {
         <Show
           when={hasAccounts()}
           fallback={
-            <p class="text-muted-foreground m-0 text-sm" data-testid="net-worth-empty-state">
-              No linked accounts yet. Run <code>bun run plaid:link</code> in resourceQuerier to add one.
-            </p>
+            <div class="flex flex-col items-start gap-2" data-testid="net-worth-empty-state">
+              <p class="text-muted-foreground m-0 text-sm">
+                No linked accounts yet. Run <code>bun run plaid:link</code> in resourceQuerier to add one.
+              </p>
+              <Show when={isAdmin()}>{linkButton()}</Show>
+            </div>
           }
         >
           <div class="grid gap-6 md:grid-cols-2">
@@ -153,6 +181,13 @@ export default function NetWorthPage() {
             </section>
           </Show>
         </Show>
+      </Show>
+
+      {/* Outside the accounts Show: a just-linked bank with no accounts yet still lists here, and
+          the dialog stays mounted while its import makes the empty state give way to accounts. */}
+      <Show when={isAdmin()}>
+        <LinkedBanksList warnings={warnings()} />
+        <LinkAccountDialog open={linkOpen()} onOpenChange={setLinkOpen} />
       </Show>
     </div>
   )

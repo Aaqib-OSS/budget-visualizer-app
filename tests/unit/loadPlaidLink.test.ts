@@ -87,4 +87,43 @@ describe('openPlaidLink', () => {
     config.onExit(null, {})
     expect(opts.onExit).toHaveBeenCalledTimes(1)
   })
+
+  it('a second call exits the superseded flow once and ignores its late callbacks', async () => {
+    const double = installPlaidDouble()
+    const first = { onSuccess: vi.fn(), onExit: vi.fn() }
+    const second = { onSuccess: vi.fn(), onExit: vi.fn() }
+    const p1 = openPlaidLink({ token: 'link-1', ...first })
+    plaidScripts()[0]!.dispatchEvent(new Event('load'))
+    await p1
+    await openPlaidLink({ token: 'link-2', ...second })
+
+    expect(first.onExit).toHaveBeenCalledTimes(1)
+    expect(double.destroy).toHaveBeenCalledTimes(1)
+    expect(second.onExit).not.toHaveBeenCalled()
+
+    // Plaid calling back on the destroyed handler reaches nobody.
+    const firstConfig = double.create.mock.calls[0]![0]
+    firstConfig.onExit(null, {})
+    firstConfig.onSuccess('public-sandbox-late', { institution: null })
+    expect(first.onExit).toHaveBeenCalledTimes(1)
+    expect(first.onSuccess).not.toHaveBeenCalled()
+
+    // The live flow still gets its own callbacks.
+    double.create.mock.calls[1]![0].onExit(null, {})
+    expect(second.onExit).toHaveBeenCalledTimes(1)
+  })
+
+  it('a second call does not exit a flow that already finished', async () => {
+    installPlaidDouble()
+    const first = { onSuccess: vi.fn(), onExit: vi.fn() }
+    const p1 = openPlaidLink({ token: 'link-1', ...first })
+    plaidScripts()[0]!.dispatchEvent(new Event('load'))
+    await p1
+    const double = (window as unknown as { Plaid: { create: ReturnType<typeof vi.fn> } }).Plaid
+    const config = double.create.mock.calls[0]![0] as PlaidConfig
+    config.onSuccess('public-sandbox-x', { institution: null })
+    await openPlaidLink({ token: 'link-2', onSuccess: vi.fn(), onExit: vi.fn() })
+    expect(first.onSuccess).toHaveBeenCalledTimes(1)
+    expect(first.onExit).not.toHaveBeenCalled()
+  })
 })

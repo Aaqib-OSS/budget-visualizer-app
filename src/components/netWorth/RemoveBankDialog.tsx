@@ -1,4 +1,7 @@
+import { useQueryClient } from '@tanstack/solid-query'
+import { HttpError } from '@api/HttpError'
 import { useRemovePlaidItem } from '@api/plaid/usePlaidMutations'
+import { queryKeys } from '@api/queryKeys'
 import ApiErrorAlert from '@components/shared/ApiErrorAlert'
 import { Button } from '@components/ui/button'
 import {
@@ -13,7 +16,9 @@ import type { JSX } from '@solidjs/web'
 
 /**
  * Confirms removing a linked bank (one Plaid Item). Remove stays disabled and the dialog
- * refuses to close while the request is in flight; on success it closes itself.
+ * refuses to close while the request is in flight; on success it closes itself. A 404 means the
+ * bank is already gone (removed elsewhere): the alert stays, and the linked-banks list refetches
+ * so its row disappears.
  */
 export default function RemoveBankDialog(props: {
   itemId: string
@@ -21,6 +26,7 @@ export default function RemoveBankDialog(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
 }): JSX.Element {
+  const queryClient = useQueryClient()
   const remove = useRemovePlaidItem()
   const institution = () => props.institutionName ?? 'this bank'
 
@@ -41,7 +47,11 @@ export default function RemoveBankDialog(props: {
         props.onOpenChange(false)
       },
       // The error is on `remove.error`, shown below.
-      () => undefined,
+      (err: unknown) => {
+        if (err instanceof HttpError && err.status === 404) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.plaidItems })
+        }
+      },
     )
   }
 

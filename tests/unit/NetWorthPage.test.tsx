@@ -1,18 +1,32 @@
-import { cleanup, render, screen } from '@solidjs/testing-library'
+import { flush } from 'solid-js'
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library'
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FinancialAccount, Liability, NetWorthPoint } from '@types'
+import { setAuthState } from '@stores/authStore'
+import type { FinancialAccount, Liability, NetWorthPoint, User } from '@types'
 
 const mocks = vi.hoisted(() => ({
   fetchNetWorth: vi.fn(),
   fetchFinancialAccounts: vi.fn(),
   fetchLiabilities: vi.fn(),
+  fetchPlaidItems: vi.fn(),
 }))
 vi.mock('@api/netWorth/fetchNetWorth', () => ({ fetchNetWorth: mocks.fetchNetWorth }))
 vi.mock('@api/netWorth/fetchFinancialAccounts', () => ({
   fetchFinancialAccounts: mocks.fetchFinancialAccounts,
 }))
 vi.mock('@api/netWorth/fetchLiabilities', () => ({ fetchLiabilities: mocks.fetchLiabilities }))
+vi.mock('@api/plaid/plaidApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@api/plaid/plaidApi')>()),
+  fetchPlaidItems: mocks.fetchPlaidItems,
+}))
+
+function setRole(role: User['role']) {
+  setAuthState((s) => {
+    s.user.role = role
+  })
+  flush()
+}
 
 // jsdom has no ResizeObserver; the chart's size hook needs one. This stub never fires, so the chart
 // component mounts (its svg element exists) but createNetWorthChart never draws into it.
@@ -68,10 +82,72 @@ function renderPage() {
 describe('NetWorthPage', () => {
   beforeEach(() => {
     mocks.fetchLiabilities.mockResolvedValue([] as Liability[])
+    mocks.fetchPlaidItems.mockResolvedValue([])
   })
   afterEach(() => {
     cleanup()
     vi.clearAllMocks()
+    setRole('guest')
+  })
+
+  const loginNeeded = () =>
+    acct(1, {
+      institutionName: 'First Bank',
+      itemStatus: 'error',
+      itemError: { code: 'ITEM_LOGIN_REQUIRED', message: 'login' },
+    })
+
+  it('non-admin sees no Link account button and no LinkedBanksList', async () => {
+    setRole('user')
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([loginNeeded()])
+    renderPage()
+    const list = await screen.findByTestId('net-worth-warnings')
+    // The page's own warning list, without a Reconnect.
+    expect(within(list).getByText(/First Bank: login needed/)).toBeInTheDocument()
+    expect(within(list).queryByRole('button')).toBeNull()
+    expect(screen.queryByTestId('net-worth-link-account')).toBeNull()
+    expect(screen.queryByTestId('linked-banks')).toBeNull()
+    expect(mocks.fetchPlaidItems).not.toHaveBeenCalled()
+  })
+
+  it('non-admin empty state keeps the CLI hint and has no Link account button', async () => {
+    setRole('user')
+    mocks.fetchNetWorth.mockResolvedValue([])
+    mocks.fetchFinancialAccounts.mockResolvedValue([])
+    renderPage()
+    expect(await screen.findByTestId('net-worth-empty-state')).toHaveTextContent('bun run plaid:link')
+    expect(screen.queryByTestId('net-worth-link-account')).toBeNull()
+  })
+
+  it('admin sees Link account, LinkedBanksList, and each warning once (with Reconnect)', async () => {
+    setRole('admin')
+    mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    mocks.fetchFinancialAccounts.mockResolvedValue([loginNeeded()])
+    mocks.fetchPlaidItems.mockResolvedValue([
+      { itemId: 'item-1', institutionId: 'ins_1', institutionName: 'First Bank' },
+    ])
+    renderPage()
+    expect(await screen.findByTestId('linked-bank-item-1')).toBeInTheDocument()
+    expect(await screen.findByTestId('item-warning-reconnect-item-1')).toBeInTheDocument()
+    expect(screen.getAllByText(/First Bank: login needed/)).toHaveLength(1)
+    expect(screen.queryByTestId('net-worth-warnings')).toBeNull()
+    expect(screen.getAllByTestId('net-worth-link-account')).toHaveLength(1)
+  })
+
+  it('admin empty state keeps the CLI hint and adds a Link account button that opens the dialog', async () => {
+    setRole('admin')
+    mocks.fetchNetWorth.mockResolvedValue([])
+    mocks.fetchFinancialAccounts.mockResolvedValue([])
+    renderPage()
+    const empty = await screen.findByTestId('net-worth-empty-state')
+    expect(empty).toHaveTextContent('bun run plaid:link')
+    const buttons = screen.getAllByTestId('net-worth-link-account')
+    expect(buttons).toHaveLength(1)
+    expect(empty).toContainElement(buttons[0]!)
+    expect(screen.queryByTestId('link-account-dialog')).toBeNull()
+    fireEvent.click(buttons[0]!)
+    expect(await screen.findByTestId('link-account-dialog')).toBeInTheDocument()
   })
 
   it('shows one login-needed row per errored Item with the institution name', async () => {
