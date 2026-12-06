@@ -1,3 +1,4 @@
+import { flush } from 'solid-js'
 import { cleanup, render, screen } from '@solidjs/testing-library'
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,13 +15,19 @@ const { default: App } = await import('../../src/App')
 
 describe('/budget-visualizer/net-worth route', () => {
   beforeEach(() => {
-    setAuthState('isUserAuthenticated', true)
+    setAuthState((s) => {
+      s.isUserAuthenticated = true
+    })
+    flush()
     window.history.pushState({}, '', '/budget-visualizer/net-worth')
   })
   afterEach(() => {
     // Unmount before logging out; see RecurringRoute.test for why.
     cleanup()
-    setAuthState('isUserAuthenticated', false)
+    setAuthState((s) => {
+      s.isUserAuthenticated = false
+    })
+    flush()
     window.history.pushState({}, '', '/')
   })
 

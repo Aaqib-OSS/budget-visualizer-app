@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { createEffect, For, onCleanup } from 'solid-js'
 import type { NetWorthPoint } from '@types'
 import { useElementSize } from '@composables/useElementSize'
@@ -23,18 +23,20 @@ export default function NetWorthChart(props: { points: NetWorthPoint[]; dataTest
   let wrapperEl: HTMLDivElement | undefined
   const [size, attachSizeRef] = useElementSize()
 
-  createEffect(() => {
-    const el = svgEl
-    const points = props.points
-    if (!el || !points?.length || size().w <= 0) {
-      if (el && !points?.length) {
-        el.innerHTML = ''
-        removeTooltips(wrapperEl)
+  createEffect(
+    () => ({ points: props.points, width: size().w }),
+    ({ points, width }) => {
+      const el = svgEl
+      if (!el || !points?.length || width <= 0) {
+        if (el && !points?.length) {
+          el.innerHTML = ''
+          removeTooltips(wrapperEl)
+        }
+        return
       }
-      return
-    }
-    createNetWorthChart(el, buildNetWorthChartModel(points))
-  })
+      createNetWorthChart(el, buildNetWorthChartModel(points))
+    },
+  )
 
   onCleanup(() => removeTooltips(wrapperEl))
 

@@ -1,4 +1,5 @@
-import { For, Show, type JSX } from 'solid-js'
+import { For, Show } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { useNavigate } from '@solidjs/router'
 import { Button } from '@components/ui/button'
 import Icon from '@components/dataImport/Icon'
@@ -85,18 +86,19 @@ export default function SuccessState(props: {
           <For each={props.results}>
             {(result, idx) => (
               <li
-                class="flex items-start gap-3 px-4 py-3"
-                classList={{ 'border-t border-border': idx() > 0 }}
+                class={['flex items-start gap-3 px-4 py-3', { 'border-t border-border': idx() > 0 }]}
                 data-testid="data-import-result-row"
                 data-status={result.status}
               >
                 <span
-                  class="mt-0.5 shrink-0"
-                  classList={{
-                    'text-positive': result.status === 'uploaded',
-                    'text-caution': result.status === 'rejected' || result.status === 'failed',
-                    'text-muted-foreground': result.status === 'cancelled',
-                  }}
+                  class={[
+                    'mt-0.5 shrink-0',
+                    {
+                      'text-positive': result.status === 'uploaded',
+                      'text-caution': result.status === 'rejected' || result.status === 'failed',
+                      'text-muted-foreground': result.status === 'cancelled',
+                    },
+                  ]}
                 >
                   <Icon
                     name={
@@ -139,7 +141,7 @@ export default function SuccessState(props: {
       </Show>
 
       <Show when={uploadedCount() > 0}>
-        <div class="text-xs text-muted-foreground" classList={{ 'mt-1': !isBatch(), 'mt-3': isBatch() }}>
+        <div class={['text-xs text-muted-foreground', { 'mt-1': !isBatch(), 'mt-3': isBatch() }]}>
           The bucket-to-DB lambda dedupes and upserts &mdash; new rows usually appear within a minute.
         </div>
       </Show>

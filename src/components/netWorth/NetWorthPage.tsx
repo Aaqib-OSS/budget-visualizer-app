@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/solid-query'
 import { fetchFinancialAccounts } from '@api/netWorth/fetchFinancialAccounts'
 import { fetchLiabilities } from '@api/netWorth/fetchLiabilities'
 import { fetchNetWorth } from '@api/netWorth/fetchNetWorth'
+import { settledData } from '@api/helpers/settledData'
 import { queryKeys } from '@api/queryKeys'
 import { extractApiErrorMessage } from '@api/extractApiErrorMessage'
 import NetWorthChart from '@charts/NetWorthChart'
@@ -57,11 +58,11 @@ export default function NetWorthPage() {
     queryFn: fetchLiabilities,
   }))
 
-  const points = () => pointsQuery.data ?? []
-  const groups = createMemo(() => groupAccounts(accountsQuery.data ?? []))
-  const warnings = createMemo(() => itemWarnings(accountsQuery.data ?? []))
+  const points = () => settledData(pointsQuery) ?? []
+  const groups = createMemo(() => groupAccounts(settledData(accountsQuery) ?? []))
+  const warnings = createMemo(() => itemWarnings(settledData(accountsQuery) ?? []))
   const liabilitiesByAccountId = createMemo(
-    () => new Map<number, Liability>((liabilitiesQuery.data ?? []).map((l) => [l.accountId, l])),
+    () => new Map<number, Liability>((settledData(liabilitiesQuery) ?? []).map((l) => [l.accountId, l])),
   )
   // The backend emits a continuous daily series, so when a base point exists it is exactly 30
   // days back; that is why the label below can always say "30 days ago".

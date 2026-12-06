@@ -1,11 +1,10 @@
-import { A } from '@solidjs/router'
-import type { JSX } from 'solid-js'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { Card, CardContent, CardHeader, CardTitle } from '@components/ui/card'
 import { BudgetCategoryPill, BudgetCategoryPlaceholder } from '@components/shared/BudgetCategoryPill'
 import TableSortIcon from '@components/shared/TableSortIcon'
 import ApiErrorAlert from '@components/shared/ApiErrorAlert'
 import { formatUsd } from '@utils/formatUsd'
+import type { JSX } from '@solidjs/web'
 
 export type TimeframeSummaryRow = {
   memo: string
@@ -140,7 +139,10 @@ export default function TimeframeSummaryTable(props: {
                     <For each={sortedRows()}>
                       {(row, i) => (
                         <tr
-                          class={`border-b border-border/50 last:border-0 transition-colors hover:bg-accent/40 ${i() % 2 !== 0 ? 'bg-muted/20' : ''}`}
+                          class={[
+                            'border-b border-border/50 last:border-0 transition-colors hover:bg-accent/40',
+                            { 'bg-muted/20': i() % 2 !== 0 },
+                          ]}
                         >
                           <td class="px-3 py-1.5 max-w-[180px]">
                             <MemoCell memo={row.memo} dataTestId={props.memoLinkTestId} />
@@ -206,13 +208,13 @@ function MemoCell(props: { memo: string; dataTestId: string }): JSX.Element {
         </span>
       }
     >
-      <A
+      <a
         href={`/budget-visualizer/memos/${asNum()}/summary`}
         data-testid={props.dataTestId}
         class="truncate block"
       >
         {m()}
-      </A>
+      </a>
     </Show>
   )
 }

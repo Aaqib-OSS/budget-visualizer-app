@@ -13,7 +13,7 @@ const row = (full_path: string, parent_id: number | null, total_amount_debit: nu
     total_amount_debit,
   }) as BudgetCategorySummary
 
-const summaryRows = [row('Food', null, 0), row('Housing', null, 900), row('Housing - Rent', 2, 900)]
+const summaryRows = [row('Food', null, 0), row('Housing', null, 900), row('Housing - Rent', 7, 900)]
 
 const historicalCategories: string[] = []
 
@@ -32,15 +32,23 @@ vi.mock('@api/hooks/budgetCategories/useHistoricalSummaryForBudgetCategory', () 
     error: null,
   }),
 }))
+vi.mock('@api/hooks/budgetCategories/useBudgetCategories', () => ({
+  default: () => ({
+    data: [{ data: { Food: {}, Housing: { Rent: {} }, Travel: {} } }],
+    isPending: false,
+    isError: false,
+  }),
+}))
 vi.mock('@components/transactions/charts/DailyIntervalLineChart/DailyIntervalLineChart', () => ({
   default: () => null,
 }))
 vi.mock('@components/transactions/charts/BudgetCategoryTreemap', () => ({
-  default: (props: { onCellClick?: (r: BudgetCategorySummary) => void }) => (
+  default: (props: { data: BudgetCategorySummary[]; onCellClick?: (r: BudgetCategorySummary) => void }) => (
     <button
       type="button"
       data-testid="treemap-cell"
-      onClick={() => props.onCellClick?.(row('Food', null, 5))}
+      data-paths={props.data.map((r) => r.full_path).join('|')}
+      onClick={() => props.onCellClick?.(row('Housing - Rent', 7, 900))}
     />
   ),
 }))
@@ -66,26 +74,40 @@ describe('TransactionsTableChartsRow category title', () => {
     historicalCategories.length = 0
   })
 
-  it('defaults the title to the top spending category without filtering the table', () => {
+  const select = () => screen.getByTestId<HTMLSelectElement>(selectTid)
+  const pick = (category: string) => {
+    select().value = category
+    fireEvent.change(select())
+  }
+  const treemapPaths = () => screen.getByTestId('treemap-cell').getAttribute('data-paths')
+
+  it('lists every budget category, including ones with no spending', () => {
     renderRow()
-    expect(screen.getByTestId<HTMLSelectElement>(selectTid).value).toBe('Housing')
+    const options = [...select().querySelectorAll('option')].map((o) => o.value).filter(Boolean)
+    expect(options).toEqual(['Food', 'Housing', 'Housing - Rent', 'Travel'])
+  })
+
+  it('defaults to the top spending category, with the treemap showing every category', () => {
+    renderRow()
+    expect(select().value).toBe('Housing')
+    expect(treemapPaths()).toBe('Food|Housing|Housing - Rent')
     expect(historicalCategories.at(-1)).toBe('Housing')
     expect(transactionsState.selectedBudgetCategory).toBeNull()
   })
 
-  it('loads the picked category and filters the table', () => {
+  it('charts the picked category without narrowing the treemap or filtering the table', () => {
     renderRow()
-    const select = screen.getByTestId<HTMLSelectElement>(selectTid)
-    select.value = 'Housing - Rent'
-    fireEvent.change(select)
-    expect(historicalCategories.at(-1)).toBe('Housing - Rent')
-    expect(transactionsState.selectedBudgetCategory).toBe('Housing - Rent')
+    pick('Travel')
+    expect(historicalCategories.at(-1)).toBe('Travel')
+    expect(treemapPaths()).toBe('Food|Housing|Housing - Rent')
+    expect(transactionsState.selectedBudgetCategory).toBeNull()
   })
 
-  it('keeps the title in sync with treemap clicks', () => {
+  it('a treemap click charts that category and filters the table', () => {
     renderRow()
     fireEvent.click(screen.getByTestId('treemap-cell'))
-    expect(screen.getByTestId<HTMLSelectElement>(selectTid).value).toBe('Food')
-    expect(transactionsState.selectedBudgetCategory).toBe('Food')
+    expect(select().value).toBe('Housing - Rent')
+    expect(historicalCategories.at(-1)).toBe('Housing - Rent')
+    expect(transactionsState.selectedBudgetCategory).toBe('Housing - Rent')
   })
 })

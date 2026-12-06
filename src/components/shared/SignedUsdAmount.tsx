@@ -1,5 +1,5 @@
-import type { JSX } from 'solid-js'
 import { formatUsdAbs } from '@utils/formatUsd'
+import type { JSX } from '@solidjs/web'
 
 export function signedUsdToneClass(variant: 'debit' | 'credit'): string {
   return variant === 'credit'
@@ -15,7 +15,7 @@ export default function SignedUsdAmount(props: {
 }): JSX.Element {
   const sign = () => (props.variant === 'credit' ? '+' : '-')
   return (
-    <span class={`${signedUsdToneClass(props.variant)} ${props.class ?? ''}`}>
+    <span class={[signedUsdToneClass(props.variant), props.class]}>
       {sign()}
       {formatUsdAbs(props.value)}
     </span>

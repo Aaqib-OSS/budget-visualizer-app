@@ -1,3 +1,4 @@
+import { flush } from 'solid-js'
 import { cleanup, render, screen } from '@solidjs/testing-library'
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +15,10 @@ const { default: App } = await import('../../src/App')
 
 describe('/budget-visualizer/recurring route', () => {
   beforeEach(() => {
-    setAuthState('isUserAuthenticated', true)
+    setAuthState((s) => {
+      s.isUserAuthenticated = true
+    })
+    flush()
     window.history.pushState({}, '', '/budget-visualizer/recurring')
   })
   afterEach(() => {
@@ -24,7 +28,10 @@ describe('/budget-visualizer/recurring route', () => {
     // can still be loading when the file's environment tears down, failing the
     // run with EnvironmentTeardownError. ObservabilityRoute.test does the same.
     cleanup()
-    setAuthState('isUserAuthenticated', false)
+    setAuthState((s) => {
+      s.isUserAuthenticated = false
+    })
+    flush()
     window.history.pushState({}, '', '/')
   })
 

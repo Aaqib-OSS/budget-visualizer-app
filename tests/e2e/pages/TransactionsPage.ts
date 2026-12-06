@@ -34,6 +34,8 @@ export class TransactionsPage {
 
   /** Active budget category filter chip (after clicking a row pill) */
   readonly budgetCategoryFilterChip: Locator
+  /** "Spending by Category" card title dropdown */
+  readonly budgetCategoryTitleSelect: Locator
 
   /** Backward-compat alias */
   readonly clearTimeframeButton: Locator
@@ -66,6 +68,8 @@ export class TransactionsPage {
     this.budgetCategoryFilterChip = this.filtersSection.getByTestId(
       'transactions-table-selects-budget-category-chip',
     )
+
+    this.budgetCategoryTitleSelect = page.getByTestId('transactions-budget-category-title-select')
 
     // backward compat
     this.clearTimeframeButton = this.clearButton

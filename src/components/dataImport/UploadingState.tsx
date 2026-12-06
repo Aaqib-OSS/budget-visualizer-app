@@ -1,4 +1,5 @@
-import { Show, type Accessor, type JSX } from 'solid-js'
+import { Show, type Accessor } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import CsvGlyph from '@components/dataImport/CsvGlyph'
 import Icon from '@components/dataImport/Icon'
 import { Button } from '@components/ui/button'

@@ -50,9 +50,10 @@ export default function TransactionsTableRowCategoryColumn(props: {
             e.stopPropagation()
             props.openSplitDrawer?.(row())
           }}
-          class={`shrink-0 rounded p-1 transition-colors hover:bg-accent ${
-            hasSplits() ? 'text-primary' : 'text-muted-foreground hover:text-primary'
-          }`}
+          class={[
+            'shrink-0 rounded p-1 transition-colors hover:bg-accent',
+            hasSplits() ? 'text-primary' : 'text-muted-foreground hover:text-primary',
+          ]}
           data-testid={`split-button-${row().id}`}
         >
           <SplitIcon class="size-3.5" />
