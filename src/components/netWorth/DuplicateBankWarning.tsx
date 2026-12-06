@@ -27,7 +27,7 @@ export default function DuplicateBankWarning(props: {
           onChange={(e) => props.onConfirmedChange(e.currentTarget.checked)}
           data-testid="link-account-duplicate-confirm"
         />
-        I understand this adds a second subscription
+        <span>I understand this adds a second subscription</span>
       </Label>
       <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button

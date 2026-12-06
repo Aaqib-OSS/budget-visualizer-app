@@ -75,7 +75,7 @@ const fakeLinkExit = (o: OpenPlaidLinkOptions) => {
  */
 const fakeLinkManual = (o: OpenPlaidLinkOptions) => {
   const frame = document.createElement('div')
-  frame.setAttribute('data-testid', 'fake-plaid-link')
+  frame.dataset.testid = 'fake-plaid-link'
   frame.className =
     'fixed inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-black/70 text-white text-sm'
   frame.textContent = 'Plaid Link (stand-in)'

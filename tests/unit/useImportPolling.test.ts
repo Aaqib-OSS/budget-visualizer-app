@@ -69,7 +69,7 @@ describe('useImportPolling', () => {
 
     const calls = mocks.fetchFinancialAccounts.mock.calls.length
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(mocks.fetchFinancialAccounts.mock.calls.length).toBe(calls)
+    expect(mocks.fetchFinancialAccounts.mock.calls).toHaveLength(calls)
     h.dispose()
   })
 
@@ -84,7 +84,7 @@ describe('useImportPolling', () => {
 
     const calls = mocks.fetchFinancialAccounts.mock.calls.length
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(mocks.fetchFinancialAccounts.mock.calls.length).toBe(calls)
+    expect(mocks.fetchFinancialAccounts.mock.calls).toHaveLength(calls)
     h.dispose()
   })
 
@@ -96,7 +96,7 @@ describe('useImportPolling', () => {
     h.dispose()
     const calls = mocks.fetchFinancialAccounts.mock.calls.length
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(mocks.fetchFinancialAccounts.mock.calls.length).toBe(calls)
+    expect(mocks.fetchFinancialAccounts.mock.calls).toHaveLength(calls)
   })
 
   it('returns to idle when the item id is cleared', async () => {
@@ -108,7 +108,7 @@ describe('useImportPolling', () => {
     expect(h.status()).toBe('idle')
     const calls = mocks.fetchFinancialAccounts.mock.calls.length
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(mocks.fetchFinancialAccounts.mock.calls.length).toBe(calls)
+    expect(mocks.fetchFinancialAccounts.mock.calls).toHaveLength(calls)
     h.dispose()
   })
 })
