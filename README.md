@@ -26,7 +26,7 @@ A SolidJS client which hits my resourceQuerier.
 
 ## Architecture
 
-The app is the SolidJS client in a small serverless stack: it talks to **resourceQuerier** (a Node Lambda behind API Gateway) for every read and write, while CSV statements are ingested asynchronously by **transactions-bucket-to-db** (a Python Lambda triggered by S3) into a shared PostgreSQL database.
+The app is the SolidJS client in a small serverless stack: it talks to **resourceQuerier** (a Node Lambda behind API Gateway) for every read and write, while CSV statements are ingested asynchronously by **transactions-bucket-to-db** (a Python Lambda triggered by S3) into a shared PostgreSQL database. Bank, loan and retirement balances come from **Plaid**, synced daily by Lambdas in the resourceQuerier stack.
 
 ### CSV ingestion pipeline
 
@@ -44,6 +44,15 @@ Reads are user-scoped: API Gateway authorizes the JWT, then resourceQuerier asse
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/query-sequence-dark.png" />
   <img alt="Query sequence" src="docs/diagrams/query-sequence.png" />
+</picture>
+
+### Plaid sync and in-app linking (net worth)
+
+An admin links, reconnects and removes banks from the Net worth page: the SPA opens Plaid Link, and the admin-only `/plaid/*` routes exchange the token, keep each Item's access token in SSM Parameter Store, and write a first sync file. A daily schedule syncs every linked Item the same way. Each raw file in S3 triggers the loader, which upserts the `plaid_*` tables that `/net-worth` and `/financial-accounts` read. The Plaid Lambdas run outside the VPC (no NAT), and every Plaid resource exists only in the production stack.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/plaid-sync-dark.png" />
+  <img alt="Plaid sync and in-app linking" src="docs/diagrams/plaid-sync.png" />
 </picture>
 
 ## Usage
