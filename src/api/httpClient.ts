@@ -160,6 +160,8 @@ export const httpClient = {
     request<T>('POST', url, body, options),
   patch: <T = Untyped>(url: string, body?: unknown, options?: RequestOptions) =>
     request<T>('PATCH', url, body, options),
+  put: <T = Untyped>(url: string, body?: unknown, options?: RequestOptions) =>
+    request<T>('PUT', url, body, options),
   delete: <T = Untyped>(url: string, options?: RequestOptions) =>
     request<T>('DELETE', url, undefined, options),
 }

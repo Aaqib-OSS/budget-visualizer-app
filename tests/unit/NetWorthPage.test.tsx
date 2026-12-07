@@ -12,6 +12,11 @@ const mocks = vi.hoisted(() => ({
   fetchFinancialAccounts: vi.fn(),
   fetchLiabilities: vi.fn(),
   fetchPlaidItems: vi.fn(),
+  createManualAccount: vi.fn(),
+}))
+vi.mock('@api/netWorth/manualAccountsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@api/netWorth/manualAccountsApi')>()),
+  createManualAccount: mocks.createManualAccount,
 }))
 vi.mock('@api/netWorth/fetchNetWorth', () => ({ fetchNetWorth: mocks.fetchNetWorth }))
 vi.mock('@api/netWorth/fetchFinancialAccounts', () => ({
@@ -55,6 +60,7 @@ const point = (date: string, netWorth: number): NetWorthPoint => ({
 const acct = (id: number, over: Partial<FinancialAccount> = {}): FinancialAccount => ({
   id,
   itemId: `item-${id}`,
+  source: 'plaid',
   name: `Account ${id}`,
   officialName: null,
   mask: '0000',
@@ -338,5 +344,84 @@ describe('NetWorthPage', () => {
     expect(screen.getByTestId('net-worth-account-2')).not.toHaveTextContent('-$20.00')
     expect(screen.getByTestId('net-worth-account-3')).toHaveTextContent('$75.00')
     expect(screen.getByTestId('net-worth-account-3')).not.toHaveTextContent('credit')
+  })
+
+  describe('manual loans', () => {
+    const loan = (id: number, name: string) =>
+      acct(id, {
+        source: 'manual',
+        itemId: null,
+        type: 'loan',
+        subtype: 'student',
+        mask: null,
+        institutionName: 'Aidvantage',
+        name,
+      })
+    const details = (
+      accountId: number,
+      interestRatePercentage: number,
+      expectedPayoffDate: string,
+    ): Liability => ({
+      accountId,
+      accountName: `Loan ${accountId}`,
+      kind: 'student',
+      interestRatePercentage,
+      minimumPaymentAmount: null,
+      nextPaymentAmount: null,
+      nextPaymentDueDate: null,
+      expectedPayoffDate,
+      payoffAmount: null,
+      loanTermMonths: null,
+      maturityDate: null,
+      originationPrincipalAmount: null,
+      updatedAt: '2026-12-06T00:00:00Z',
+    })
+
+    beforeEach(() => {
+      setRole('user')
+      mocks.fetchNetWorth.mockResolvedValue([point('2026-11-01', 1000), point('2026-12-01', 1500)])
+    })
+
+    it('manual loans show rate and payoff date and a ⋯ menu', async () => {
+      mocks.fetchFinancialAccounts.mockResolvedValue([loan(5, '1-01 Subsidized')])
+      mocks.fetchLiabilities.mockResolvedValue([details(5, 4, '2038-09-05')])
+      renderPage()
+      const row = await screen.findByTestId('net-worth-account-5')
+      await vi.waitFor(() => expect(row).toHaveTextContent('4%'))
+      expect(row).toHaveTextContent('payoff Sep 2038')
+      expect(within(row).getByTestId('manual-loan-menu-5')).toBeInTheDocument()
+    })
+
+    it('takes the payoff month from the ISO date, so the 1st does not slip to the month before', async () => {
+      mocks.fetchFinancialAccounts.mockResolvedValue([loan(5, '1-01 Subsidized')])
+      mocks.fetchLiabilities.mockResolvedValue([details(5, 4, '2038-10-01')])
+      renderPage()
+      const row = await screen.findByTestId('net-worth-account-5')
+      await vi.waitFor(() => expect(row).toHaveTextContent('payoff Oct 2038'))
+    })
+
+    it('plaid debts get no ⋯ menu', async () => {
+      mocks.fetchFinancialAccounts.mockResolvedValue([acct(6, { type: 'credit' })])
+      renderPage()
+      expect(await screen.findByTestId('net-worth-account-6')).toBeInTheDocument()
+      expect(screen.queryByTestId('manual-loan-menu-6')).toBeNull()
+    })
+
+    it('Add loan opens the dialog, and creating a loan opens Upload history for it', async () => {
+      mocks.fetchFinancialAccounts.mockResolvedValue([acct(6, { type: 'credit' })])
+      mocks.createManualAccount.mockResolvedValue({
+        id: 9,
+        name: '1-02 Unsubsidized',
+        institutionName: 'Aidvantage',
+      })
+      renderPage()
+      fireEvent.click(await screen.findByTestId('net-worth-add-loan'))
+      fireEvent.input(await screen.findByTestId('add-loan-name'), { target: { value: '1-02 Unsubsidized' } })
+      fireEvent.click(screen.getByTestId('add-loan-submit'))
+      const upload = await screen.findByTestId('upload-history-dialog')
+      expect(upload).toHaveTextContent('1-02 Unsubsidized')
+      // Closed (it may still be in the DOM for its exit animation).
+      expect(screen.queryByTestId('add-loan-dialog')?.hasAttribute('data-closed') ?? true).toBe(true)
+    })
   })
 })

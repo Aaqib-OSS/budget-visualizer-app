@@ -19,6 +19,7 @@ const pt = (date: string, netWorth: number): NetWorthPoint => ({
 const acct = (id: number, over: Partial<FinancialAccount> = {}): FinancialAccount => ({
   id,
   itemId: `item-${id}`,
+  source: 'plaid',
   name: `Account ${id}`,
   officialName: null,
   mask: null,
@@ -88,6 +89,16 @@ describe('netWorthRange', () => {
 })
 
 describe('itemWarnings', () => {
+  it('itemWarnings ignores manual accounts', () => {
+    const manual = acct(9, {
+      itemId: null,
+      source: 'manual',
+      itemStatus: 'error',
+      itemError: { code: 'X', message: 'x' },
+    })
+    expect(itemWarnings([manual])).toEqual([])
+  })
+
   const loginNeeded = { code: 'ITEM_LOGIN_REQUIRED', message: 'login' }
 
   it('itemWarnings keeps two Items at one institution separate', () => {

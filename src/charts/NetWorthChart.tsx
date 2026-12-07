@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web'
-import { createEffect, For, onCleanup } from 'solid-js'
+import { createEffect, For, onCleanup, snapshot } from 'solid-js'
 import type { NetWorthPoint } from '@types'
 import { useElementSize } from '@composables/useElementSize'
 import { createNetWorthChart } from './createNetWorthChart'
@@ -23,8 +23,11 @@ export default function NetWorthChart(props: { points: NetWorthPoint[]; dataTest
   let wrapperEl: HTMLDivElement | undefined
   const [size, attachSizeRef] = useElementSize()
 
+  // Copy the points in compute: they come from query data, and while that query refetches a read
+  // of the live array in the (untracked) apply phase throws PENDING_ASYNC_UNTRACKED_READ and halts
+  // every reactive update on the page. In compute the read waits for the refetch instead.
   createEffect(
-    () => ({ points: props.points, width: size().w }),
+    () => ({ points: snapshot(props.points), width: size().w }),
     ({ points, width }) => {
       const el = svgEl
       if (!el || !points?.length || width <= 0) {

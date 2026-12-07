@@ -109,6 +109,12 @@ describe('httpClient', () => {
       await expect(httpClient.patch('/t', { a: 1 })).resolves.toEqual({ data: undefined })
     })
 
+    it('sends PUT with a JSON body', async () => {
+      fetchMock.mockResolvedValueOnce(json({ upserted: 1 }))
+      await expect(httpClient.put('/t', { a: 1 })).resolves.toEqual({ data: { upserted: 1 } })
+      expect(call().init).toMatchObject({ method: 'PUT', body: JSON.stringify({ a: 1 }) })
+    })
+
     it('rejects a non-2xx with HttpError carrying the parsed body', async () => {
       fetchMock.mockResolvedValueOnce(json({ message: 'duplicate' }, 409))
       const error = await httpClient.post('/t', {}).catch((e: unknown) => e)

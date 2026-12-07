@@ -28,6 +28,7 @@ function generatePoints(days: number): NetWorthPoint[] {
 const account = (id: number, over: Partial<FinancialAccount>): FinancialAccount => ({
   id,
   itemId: `item-${id}`,
+  source: 'plaid',
   name: `Account ${id}`,
   officialName: null,
   mask: '0000',
@@ -108,6 +109,45 @@ const liabilities: Liability[] = [
   },
 ]
 
+/** Two Aidvantage federal loans added by hand (no Plaid item), with rate and payoff date saved. */
+const manualLoan = (id: number, name: string, latestBalance: number): FinancialAccount =>
+  account(id, {
+    itemId: null,
+    source: 'manual',
+    name,
+    mask: null,
+    type: 'loan',
+    subtype: 'student',
+    institutionName: 'Aidvantage',
+    latestBalance,
+    latestBalanceDate: '2026-11-05',
+  })
+
+const manualLoanDetails = (accountId: number, accountName: string, rate: number): Liability => ({
+  accountId,
+  accountName,
+  kind: 'student',
+  interestRatePercentage: rate,
+  minimumPaymentAmount: null,
+  nextPaymentAmount: null,
+  nextPaymentDueDate: null,
+  expectedPayoffDate: '2038-09-05',
+  payoffAmount: null,
+  loanTermMonths: null,
+  maturityDate: null,
+  originationPrincipalAmount: null,
+  updatedAt: new Date().toISOString(),
+})
+
+const manualLoans = [
+  manualLoan(20, '1-01 DL Consolidated - Subsidized', 15077.05),
+  manualLoan(21, '1-02 DL Consolidated - Unsubsidized', 6848.53),
+]
+const manualLoanLiabilities = [
+  manualLoanDetails(20, '1-01 DL Consolidated - Subsidized', 4),
+  manualLoanDetails(21, '1-02 DL Consolidated - Unsubsidized', 4.75),
+]
+
 const linkedItems: LinkedItem[] = [
   { itemId: 'item-1', institutionId: 'ins_109508', institutionName: 'First Platypus Bank' },
   { itemId: 'item-2', institutionId: 'ins_109511', institutionName: 'Tartan Bank' },
@@ -186,4 +226,16 @@ export const Loading: Story = {
 /** The requests fail with a 500. */
 export const ErrorState: Story = {
   parameters: handlers({ points: [], accounts: [], liabilities: [] }, 'error'),
+}
+
+/** Two manual Aidvantage loans in Debts, each with rate, payoff month and a ⋯ menu. */
+export const ManualLoans: Story = {
+  parameters: handlers(
+    {
+      points: generatePoints(150),
+      accounts: [...accounts, ...manualLoans],
+      liabilities: [...liabilities, ...manualLoanLiabilities],
+    },
+    'ok',
+  ),
 }
