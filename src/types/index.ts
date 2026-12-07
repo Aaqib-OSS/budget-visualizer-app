@@ -329,7 +329,9 @@ export interface NetWorthPoint {
 
 export interface FinancialAccount {
   id: number
-  itemId: string
+  /** The Plaid item id; null for a manual account (e.g. an imported student loan). */
+  itemId: string | null
+  source: 'plaid' | 'manual'
   name: string
   officialName: string | null
   mask: string | null

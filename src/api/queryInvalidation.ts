@@ -90,3 +90,15 @@ export async function invalidateAfterBudgetCategoryMutation(queryClient: QueryCl
     queryClient.invalidateQueries({ queryKey: queryKeys.budgetCategories.all }),
   ])
 }
+
+/**
+ * After adding, uploading to, editing or deleting a manual account (an imported loan): the account
+ * list, the liabilities (rate, payoff date) and the net worth series all change. Callers `void` it.
+ */
+export async function invalidateAfterManualAccountChange(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.financialAccounts }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.liabilities }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.netWorth.all }),
+  ])
+}

@@ -61,7 +61,8 @@ export type ItemWarning = { itemId: string; text: string; loginRequired: boolean
 export function itemWarnings(accounts: FinancialAccount[]): ItemWarning[] {
   const groups = new Map<string, { institution: string; code: string; since: string | null }>()
   for (const a of accounts) {
-    if (a.itemStatus !== 'error') continue
+    // Manual accounts (imported loans) have no Plaid item to warn about.
+    if (a.itemStatus !== 'error' || a.itemId === null) continue
     const g = groups.get(a.itemId) ?? {
       institution: a.institutionName ?? 'Linked institution',
       code: a.itemError?.code ?? 'unknown',
