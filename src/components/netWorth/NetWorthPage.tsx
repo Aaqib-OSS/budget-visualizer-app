@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { useQuery } from '@tanstack/solid-query'
 import { fetchFinancialAccounts } from '@api/netWorth/fetchFinancialAccounts'
 import { fetchLiabilities } from '@api/netWorth/fetchLiabilities'
@@ -16,9 +16,14 @@ import { authState } from '@stores/authStore'
 import type { Liability } from '@types'
 import { formatUsd, formatUsdAbs } from '@utils/formatUsd'
 import AccountList from './AccountList'
+import AddLoanDialog from './AddLoanDialog'
+import DeleteLoanDialog from './DeleteLoanDialog'
+import EditLoanDetailsDialog from './EditLoanDetailsDialog'
 import ItemWarningRow from './ItemWarningRow'
 import LinkAccountDialog from './LinkAccountDialog'
 import LinkedBanksList from './LinkedBanksList'
+import ManualLoanMenu, { type ManualLoanAction } from './ManualLoanMenu'
+import UploadHistoryDialog from './UploadHistoryDialog'
 import { changeSince, groupAccounts, itemWarnings, netWorthRange } from './netWorthPageUtils'
 
 /**
@@ -32,11 +37,23 @@ import { changeSince, groupAccounts, itemWarnings, netWorthRange } from './netWo
  * note replaces Link account and the linked-banks list, and the page shows the warnings itself.
  * The 4xx is never retried (`shouldRetryQuery`).
  *
+ * Every user can add manual loans (debts Plaid can't reach, such as Aidvantage federal loans):
+ * Add loan in the header, then a ⋯ menu on each manual Debts row for Upload history, Edit details
+ * and Delete. Only one loan dialog is open at a time, so one signal says which and for what loan.
+ *
  * `isAdmin` overrides the role check for Storybook; the app leaves it unset.
  */
 export default function NetWorthPage(props: { isAdmin?: boolean }) {
   const isAdmin = () => props.isAdmin ?? authState.user.role === 'admin'
   const [linkOpen, setLinkOpen] = createSignal(false)
+  const [addLoanOpen, setAddLoanOpen] = createSignal(false)
+  const [loanDialog, setLoanDialog] = createSignal<{
+    action: ManualLoanAction
+    account: { id: number; name: string }
+  } | null>(null)
+  const closeLoanDialog = (open: boolean) => {
+    if (!open) setLoanDialog(null)
+  }
   const range = netWorthRange()
   const pointsQuery = useQuery(() => ({
     queryKey: queryKeys.netWorth.range(range.from, range.to),
@@ -92,8 +109,18 @@ export default function NetWorthPage(props: { isAdmin?: boolean }) {
       <header>
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-foreground mt-0 mb-1 text-2xl font-semibold">Net worth</h2>
-          {/* The empty state carries its own button, so the header's stays out of it. */}
-          <Show when={canLink() && !showEmptyState()}>{linkButton()}</Show>
+          <div class="flex items-center gap-2">
+            {/* The empty state carries its own button, so the header's stays out of it. */}
+            <Show when={canLink() && !showEmptyState()}>{linkButton()}</Show>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setAddLoanOpen(true)}
+              data-testid="net-worth-add-loan"
+            >
+              Add loan
+            </Button>
+          </div>
         </div>
         <Show when={latest()}>
           {(p) => (
@@ -168,6 +195,14 @@ export default function NetWorthPage(props: { isAdmin?: boolean }) {
                 liabilitiesByAccountId={liabilitiesByAccountId()}
                 testId="net-worth-debts"
                 isDebt
+                rowActions={(a) =>
+                  a.source === 'manual' ? (
+                    <ManualLoanMenu
+                      account={a}
+                      onAction={(action) => setLoanDialog({ action, account: { id: a.id, name: a.name } })}
+                    />
+                  ) : undefined
+                }
               />
               {/* Non-blocking: the accounts still render, only the APRs are missing. */}
               <Show when={liabilitiesQuery.isError}>
@@ -202,6 +237,31 @@ export default function NetWorthPage(props: { isAdmin?: boolean }) {
       <Show when={canLink()}>
         <LinkedBanksList warnings={warnings()} />
         <LinkAccountDialog open={linkOpen()} onOpenChange={setLinkOpen} />
+      </Show>
+      <AddLoanDialog
+        open={addLoanOpen()}
+        onOpenChange={setAddLoanOpen}
+        onCreated={(account) => setLoanDialog({ action: 'upload', account })}
+      />
+      <Show when={loanDialog()}>
+        {(d) => (
+          <Switch>
+            <Match when={d().action === 'upload'}>
+              <UploadHistoryDialog account={d().account} open onOpenChange={closeLoanDialog} />
+            </Match>
+            <Match when={d().action === 'details'}>
+              <EditLoanDetailsDialog
+                account={d().account}
+                liability={liabilitiesByAccountId().get(d().account.id)}
+                open
+                onOpenChange={closeLoanDialog}
+              />
+            </Match>
+            <Match when={d().action === 'delete'}>
+              <DeleteLoanDialog account={d().account} open onOpenChange={closeLoanDialog} />
+            </Match>
+          </Switch>
+        )}
       </Show>
       <Show when={isAdmin() && !canLink()}>
         <p class="text-muted-foreground m-0 text-sm" data-testid="net-worth-linking-unavailable">

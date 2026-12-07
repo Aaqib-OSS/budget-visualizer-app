@@ -45,7 +45,7 @@ describe('AddLoanDialog', () => {
     expect(submit).not.toBeDisabled()
   })
 
-  it('creates the loan and hands its id to onCreated', async () => {
+  it('creates the loan and hands it to onCreated', async () => {
     api.createManualAccount.mockResolvedValue({
       id: 42,
       name: '1-01 Subsidized',
@@ -54,7 +54,13 @@ describe('AddLoanDialog', () => {
     const { onCreated } = renderDialog()
     fireEvent.input(await screen.findByTestId('add-loan-name'), { target: { value: ' 1-01 Subsidized ' } })
     fireEvent.click(screen.getByTestId('add-loan-submit'))
-    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(42))
+    await vi.waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith({
+        id: 42,
+        name: '1-01 Subsidized',
+        institutionName: 'Aidvantage',
+      }),
+    )
     expect(api.createManualAccount.mock.calls[0]![0]).toEqual({
       institutionName: 'Aidvantage',
       name: '1-01 Subsidized',

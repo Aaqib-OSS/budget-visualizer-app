@@ -1,4 +1,5 @@
 import { createSignal } from 'solid-js'
+import type { ManualAccount } from '@api/netWorth/manualAccountsApi'
 import { useCreateManualAccount } from '@api/netWorth/useManualAccountMutations'
 import ApiErrorAlert from '@components/shared/ApiErrorAlert'
 import { Button } from '@components/ui/button'
@@ -16,12 +17,12 @@ import type { JSX } from '@solidjs/web'
 
 /**
  * Adds a manual loan (one Plaid can't reach, such as an Aidvantage federal loan). On success it
- * hands the new account's id to `onCreated`, which opens Upload history next.
+ * hands the new account to `onCreated`, which opens Upload history next.
  */
 export default function AddLoanDialog(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onCreated: (accountId: number) => void
+  onCreated: (account: ManualAccount) => void
 }): JSX.Element {
   const create = useCreateManualAccount()
   // Re-seeded each time the dialog opens, so a cancelled draft doesn't come back.
@@ -47,7 +48,7 @@ export default function AddLoanDialog(props: {
       (account) => {
         create.reset()
         props.onOpenChange(false)
-        props.onCreated(account.id)
+        props.onCreated(account)
       },
       // The error is on `create.error`, shown below.
       () => {},
