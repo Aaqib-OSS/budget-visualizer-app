@@ -1,4 +1,4 @@
-import { createSignal, untrack } from 'solid-js'
+import { createSignal, Show, untrack } from 'solid-js'
 import { usePutManualDetails } from '@api/netWorth/useManualAccountMutations'
 import ApiErrorAlert from '@components/shared/ApiErrorAlert'
 import { Button } from '@components/ui/button'
@@ -20,19 +20,21 @@ const text = (v: number | string | null | undefined): string => (v == null ? '' 
 const numberOrNull = (v: string): number | null => (v.trim() === '' ? null : Number(v))
 
 /**
- * Edits a manual loan's rate, expected payoff date and original principal. The form is seeded
- * from `liability` each time the dialog opens; a background refetch doesn't overwrite edits.
+ * Edits a manual loan's rate, expected payoff date and original principal. Save sends all three,
+ * so the form must start from what is stored: until `detailsReady` (the liabilities query has
+ * settled data, not mid-refetch) Save is blocked, and the form is seeded when it turns true.
  */
 export default function EditLoanDetailsDialog(props: {
   account: { id: number; name: string }
   liability: Liability | undefined
+  detailsReady: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }): JSX.Element {
   const save = usePutManualDetails()
   const seed = (pick: (l: Liability) => number | string | null) =>
     createSignal(() => {
-      if (!props.open) return ''
+      if (!props.open || !props.detailsReady) return ''
       return untrack(() => (props.liability ? text(pick(props.liability)) : ''))
     })
   const [rate, setRate] = seed((l) => l.interestRatePercentage)
@@ -49,7 +51,7 @@ export default function EditLoanDetailsDialog(props: {
 
   function submit(e: SubmitEvent) {
     e.preventDefault()
-    if (save.isPending) return
+    if (save.isPending || !props.detailsReady) return
     void save
       .mutate({
         accountId: props.account.id,
@@ -112,6 +114,11 @@ export default function EditLoanDetailsDialog(props: {
               data-testid="loan-details-principal"
             />
           </div>
+          <Show when={!props.detailsReady}>
+            <p class="text-muted-foreground m-0 text-sm" data-testid="loan-details-not-ready">
+              Loading the saved details…
+            </p>
+          </Show>
           <ApiErrorAlert
             error={save.isError && save.error}
             title="Couldn't save loan details"
@@ -127,7 +134,11 @@ export default function EditLoanDetailsDialog(props: {
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={save.isPending} data-testid="loan-details-save">
+            <Button
+              type="submit"
+              disabled={save.isPending || !props.detailsReady}
+              data-testid="loan-details-save"
+            >
               {save.isPending ? 'Saving…' : 'Save'}
             </Button>
           </DialogFooter>

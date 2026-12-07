@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/solid-query'
 import { fetchFinancialAccounts } from '@api/netWorth/fetchFinancialAccounts'
 import { fetchLiabilities } from '@api/netWorth/fetchLiabilities'
 import { fetchNetWorth } from '@api/netWorth/fetchNetWorth'
+import { queryFlag } from '@api/helpers/queryFlag'
 import { settledData } from '@api/helpers/settledData'
 import { fetchPlaidItems, isLinkingUnavailable } from '@api/plaid/plaidApi'
 import { queryKeys } from '@api/queryKeys'
@@ -253,6 +254,7 @@ export default function NetWorthPage(props: { isAdmin?: boolean }) {
               <EditLoanDetailsDialog
                 account={d().account}
                 liability={liabilitiesByAccountId().get(d().account.id)}
+                detailsReady={liabilitiesQuery.isSuccess && !queryFlag(liabilitiesQuery, 'isFetching')}
                 open
                 onOpenChange={closeLoanDialog}
               />

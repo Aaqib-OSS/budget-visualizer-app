@@ -27,7 +27,7 @@ const liability: Liability = {
   updatedAt: '2026-12-06T00:00:00Z',
 }
 
-function renderDialog(l: Liability | undefined) {
+function renderDialog(l: Liability | undefined, detailsReady = true) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -37,6 +37,7 @@ function renderDialog(l: Liability | undefined) {
       <EditLoanDetailsDialog
         account={{ id: 7, name: '1-01 Subsidized' }}
         liability={l}
+        detailsReady={detailsReady}
         open
         onOpenChange={onOpenChange}
       />
@@ -86,5 +87,13 @@ describe('EditLoanDetailsDialog', () => {
       expectedPayoffDate: '2038-09-05',
       originationPrincipalAmount: 23218.27,
     })
+  })
+
+  it('blocks saving while the saved details are unknown, so blank fields cannot wipe them', async () => {
+    renderDialog(undefined, false)
+    expect(await screen.findByTestId('loan-details-save')).toBeDisabled()
+    expect(screen.getByTestId('loan-details-not-ready')).toHaveTextContent(/saved details/i)
+    fireEvent.submit(screen.getByTestId('loan-details-save').closest('form')!)
+    expect(api.putManualDetails).not.toHaveBeenCalled()
   })
 })

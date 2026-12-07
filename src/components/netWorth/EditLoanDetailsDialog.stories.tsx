@@ -37,7 +37,13 @@ export const Prefilled: Story = {
   render: () => {
     const [open, setOpen] = createSignal(true)
     return (
-      <EditLoanDetailsDialog account={account} liability={liability} open={open()} onOpenChange={setOpen} />
+      <EditLoanDetailsDialog
+        account={account}
+        liability={liability}
+        detailsReady
+        open={open()}
+        onOpenChange={setOpen}
+      />
     )
   },
 }
@@ -47,7 +53,13 @@ export const Empty: Story = {
   render: () => {
     const [open, setOpen] = createSignal(true)
     return (
-      <EditLoanDetailsDialog account={account} liability={undefined} open={open()} onOpenChange={setOpen} />
+      <EditLoanDetailsDialog
+        account={account}
+        liability={undefined}
+        detailsReady
+        open={open()}
+        onOpenChange={setOpen}
+      />
     )
   },
 }
