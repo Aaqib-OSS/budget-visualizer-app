@@ -2,8 +2,8 @@ import { createEffect, createMemo, createSignal } from 'solid-js'
 import usePendingTransactions from '@api/hooks/transactions/usePendingTransactions'
 import { fetchInfinitePagesUntilCount } from '@composables/infiniteQueryPagePrefetch'
 import { rowsForPage } from '@components/transactions/table/transactionsTablePageWindow'
-import { setSelectedStatus, transactionsState, updatePendingTableOffset } from '@stores/transactionsStore'
-import type { PendingTransaction, PendingTransactionStatus, Transaction } from '@types'
+import { transactionsState } from '@stores/transactionsStore'
+import type { PendingTransaction, Transaction } from '@types'
 import { parseRow } from './pendingTransactionsTableUtils'
 import { settledData } from '@api/helpers/settledData'
 import { queryFlag } from '@api/helpers/queryFlag'
@@ -13,18 +13,6 @@ export function usePendingTransactionsTable() {
   const [modalOpen, setModalOpen] = createSignal(false)
   const [editTxn, setEditTxn] = createSignal<Transaction | null>(null)
   const [pendingId, setPendingId] = createSignal<number | undefined>()
-
-  const viewMode = () => transactionsState.selectedStatus
-  const setViewMode = (v: PendingTransactionStatus) => {
-    setSelectedStatus(v)
-  }
-
-  createEffect(
-    () => transactionsState.selectedStatus,
-    () => {
-      updatePendingTableOffset(0)
-    },
-  )
 
   // Same rule as the transactions table: a background refetch keeps the rows on screen.
   const isInitialLoading = () =>
@@ -74,8 +62,6 @@ export function usePendingTransactionsTable() {
     modalOpen,
     editTxn,
     pendingId,
-    viewMode,
-    setViewMode,
     isLoadingCondition,
     LIMIT,
     paginatedData,

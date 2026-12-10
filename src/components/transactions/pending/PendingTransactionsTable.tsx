@@ -3,8 +3,6 @@ import ApiErrorAlert from '@components/shared/ApiErrorAlert'
 import TableSkeleton from '@components/shared/TableSkeleton'
 import TransactionEditForm from '@components/transactions/forms/TransactionEditForm'
 import TransactionsTablePagination from '@components/transactions/table/TransactionsTablePagination'
-import { Badge } from '@components/ui/badge'
-import { Button } from '@components/ui/button'
 import { PendingTransactionCell } from './PendingTransactionsTableCells'
 import { transactionColumns } from './pendingTransactionsTableUtils'
 import { usePendingTransactionsTable } from './usePendingTransactionsTable'
@@ -23,31 +21,6 @@ export default function PendingTransactionsTable(): JSX.Element {
 
       <header class="flex justify-between items-center mb-3">
         <h2 class="m-0 text-foreground">Pending Transactions</h2>
-        <div
-          data-testid="view-mode-segmented"
-          class="flex gap-1"
-          role="group"
-          aria-label="Transaction view mode"
-        >
-          <Button
-            variant={state.viewMode() === 'pending' ? 'default' : 'outline'}
-            size="sm"
-            type="button"
-            aria-pressed={state.viewMode() === 'pending' ? 'true' : 'false'}
-            onClick={() => state.setViewMode('pending')}
-          >
-            <Badge variant={state.viewMode() === 'pending' ? 'default' : 'secondary'}>Pending</Badge>
-          </Button>
-          <Button
-            variant={state.viewMode() === 'reviewed' ? 'default' : 'outline'}
-            size="sm"
-            type="button"
-            aria-pressed={state.viewMode() === 'reviewed' ? 'true' : 'false'}
-            onClick={() => state.setViewMode('reviewed')}
-          >
-            <Badge variant={state.viewMode() === 'reviewed' ? 'default' : 'secondary'}>Reviewed</Badge>
-          </Button>
-        </div>
       </header>
 
       {state.modalOpen() && state.editTxn() ? (
@@ -101,7 +74,7 @@ export default function PendingTransactionsTable(): JSX.Element {
       </div>
 
       <Show when={!state.isPaginationDisabled()}>
-        <TransactionsTablePagination status={state.viewMode()} />
+        <TransactionsTablePagination status="pending" />
       </Show>
     </>
   )

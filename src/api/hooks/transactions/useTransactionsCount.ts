@@ -6,7 +6,7 @@ import { transactionQueryScopeFromStore } from '@composables/transactionQuerySco
 import { transactionsState } from '@stores/transactionsStore'
 import type { PendingTransactionStatus } from '@types'
 
-/** When `status` is set, counts pending rows for that status; otherwise counts regular transactions. */
+/** When `status` is set, counts pending rows for that status (ignoring memo, period and category); otherwise counts regular transactions. */
 export default function useTransactionsCount(status?: () => PendingTransactionStatus | undefined) {
   return useQuery(() => {
     const st = status?.()
@@ -15,10 +15,12 @@ export default function useTransactionsCount(status?: () => PendingTransactionSt
     const budgetCategory = transactionsState.selectedBudgetCategory
 
     return {
-      queryKey: queryKeys.transactionsCount.detail(st ?? 'regular', tf, date, memoKey, budgetCategory),
+      queryKey: st
+        ? queryKeys.transactionsCount.byStatus(st)
+        : queryKeys.transactionsCount.detail('regular', tf, date, memoKey, budgetCategory),
       queryFn: () => {
         const params = st
-          ? { status: st, ...memoParam }
+          ? { status: st }
           : {
               ...memoParam,
               ...(tf && date ? { timeFrame: tf, date } : {}),

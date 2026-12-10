@@ -1,12 +1,7 @@
 import { createRoot, flush, createStore } from 'solid-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PendingTransaction } from '@types'
-import {
-  setSelectedStatus,
-  setTransactionsTableLimit,
-  transactionsState,
-  updatePendingTableOffset,
-} from '@stores/transactionsStore'
+import { setTransactionsTableLimit, updatePendingTableOffset } from '@stores/transactionsStore'
 
 const row = (id: number) =>
   ({ id, transaction_data: { description: `t${id}` }, status: 'pending' }) as unknown as PendingTransaction
@@ -49,8 +44,6 @@ describe('usePendingTransactionsTable', () => {
     flush()
     updatePendingTableOffset(0)
     flush()
-    setSelectedStatus('pending')
-    flush()
     setQuery((s) => {
       s.data.pages = [
         [row(1), row(2)],
@@ -81,17 +74,6 @@ describe('usePendingTransactionsTable', () => {
     await vi.waitFor(() => expect(query.data.pages).toHaveLength(3))
     expect(query.fetchNextPage).toHaveBeenCalledOnce()
     expect(state.paginatedData().map((r) => r.id)).toEqual([5, 6])
-    dispose()
-  })
-
-  it('returns to the first page when the status changes', () => {
-    const { state, dispose } = mount()
-    updatePendingTableOffset(2)
-    flush()
-    state.setViewMode('reviewed')
-    flush()
-    expect(transactionsState.selectedStatus).toBe('reviewed')
-    expect(transactionsState.pendingTableOffset).toBe(0)
     dispose()
   })
 

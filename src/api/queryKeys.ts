@@ -18,6 +18,7 @@ export const queryKeys = {
   },
   transactionsCount: {
     all: ['transactions-count'] as const,
+    byStatus: (st: string) => ['transactions-count', st] as const,
     detail: (st: string, tf: unknown, date: unknown, memoKey: string, budgetCategory?: string | null) =>
       ['transactions-count', st, tf, date, memoKey, budgetCategory] as const,
   },
@@ -48,8 +49,7 @@ export const queryKeys = {
   memosCount: ['memos-count'] as const,
   pendingTransactions: {
     all: ['pending-transactions'] as const,
-    list: (limit: number, memoKey: string, status: string) =>
-      ['pending-transactions', limit, memoKey, status] as const,
+    list: (limit: number) => ['pending-transactions', limit] as const,
   },
   pendingTransaction: {
     detail: (id: number | undefined) => ['pending-transaction', id] as const,
