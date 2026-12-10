@@ -77,13 +77,27 @@ describe('TransactionsTableListCard optional props', () => {
     })
     const disabled = screen.getByTestId('assign-category-1')
     expect(disabled).toBeDisabled()
-    expect(disabled).toHaveAttribute('title', reason)
-    expect(screen.getByTestId('assign-disabled-reason-1')).toHaveTextContent(reason)
+    const reasonEl = screen.getByTestId('assign-disabled-reason-1')
+    expect(reasonEl).toHaveTextContent(reason)
+    expect(reasonEl.id).not.toBe('')
+    expect(disabled).toHaveAttribute('aria-describedby', reasonEl.id)
     disabled.click()
     expect(openCategoryDialog).not.toHaveBeenCalled()
 
     expect(screen.getByTestId('assign-category-2')).not.toBeDisabled()
     expect(screen.queryByTestId('assign-disabled-reason-2')).not.toBeInTheDocument()
+    expect(screen.getByTestId('assign-category-2')).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('labels the list "Transactions" by default and with listLabel when given', () => {
+    renderCard([row(1)])
+    expect(screen.getByRole('list', { name: 'Transactions' })).toBeInTheDocument()
+  })
+
+  it('uses listLabel as the list accessible name', () => {
+    renderCard([row(1)], { listLabel: 'Pending review' })
+    expect(screen.getByRole('list', { name: 'Pending review' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Transactions' })).not.toBeInTheDocument()
   })
 
   it('shows emptyMessage when there are no rows', () => {

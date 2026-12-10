@@ -22,6 +22,8 @@ export default function TransactionsTableListCard(props: {
   assignDisabledReason?: (row: Transaction) => string | undefined
   /** Defaults to "No transactions for the current filters." */
   emptyMessage?: string
+  /** Accessible name of the list. Defaults to "Transactions". */
+  listLabel?: string
   /** Defaults to `transactions-table`. */
   listTestId?: string
 }): JSX.Element {
@@ -53,7 +55,7 @@ export default function TransactionsTableListCard(props: {
         <Show when={!props.isLoadingCondition() && props.paginatedData().length > 0}>
           <ul
             role="list"
-            aria-label="Transactions"
+            aria-label={props.listLabel ?? 'Transactions'}
             class="space-y-2"
             data-testid={props.listTestId ?? 'transactions-table'}
           >

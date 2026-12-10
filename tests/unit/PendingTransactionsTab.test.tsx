@@ -111,8 +111,9 @@ describe('PendingTransactionsTab', () => {
     renderTab()
     const disabled = screen.getByTestId('assign-category-7')
     expect(disabled).toBeDisabled()
-    expect(disabled).toHaveAttribute('title', PENDING_NOT_APPROVABLE_REASON)
-    expect(screen.getByTestId('assign-disabled-reason-7')).toHaveTextContent(PENDING_NOT_APPROVABLE_REASON)
+    const reason = screen.getByTestId('assign-disabled-reason-7')
+    expect(reason).toHaveTextContent(PENDING_NOT_APPROVABLE_REASON)
+    expect(disabled).toHaveAttribute('aria-describedby', reason.id)
     expect(screen.getByTestId('assign-category-5')).not.toBeDisabled()
   })
 

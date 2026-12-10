@@ -21,7 +21,10 @@ const mutate = vi.fn<(vars: unknown) => Promise<unknown>>(
       })
     }),
 )
-vi.mock('@api/hooks/transactions/mutatePendingTransaction', () => ({ default: () => ({ mutate }) }))
+const mutateHook = vi.hoisted(() => vi.fn())
+vi.mock('@api/hooks/transactions/mutatePendingTransaction', () => ({
+  default: (opts?: unknown) => (mutateHook(opts), { mutate }),
+}))
 const invalidation = vi.hoisted(() => ({
   invalidateAfterPendingTransactionApprove: vi.fn(),
   invalidateAfterTransactionUpdate: vi.fn(),
@@ -44,6 +47,7 @@ function setup() {
 
 beforeEach(() => {
   mutate.mockClear()
+  mutateHook.mockClear()
   settles.length = 0
   invalidation.invalidateAfterPendingTransactionApprove.mockClear()
   invalidation.invalidateAfterTransactionUpdate.mockClear()
@@ -61,6 +65,11 @@ describe('createPendingCategoryApproval', () => {
     // The hook's own onSuccess invalidates; the call site must not do it again.
     expect(invalidation.invalidateAfterPendingTransactionApprove).not.toHaveBeenCalled()
     expect(invalidation.invalidateAfterTransactionUpdate).not.toHaveBeenCalled()
+  })
+
+  it('opts into awaiting invalidation so the row stays saving until the list refetches', () => {
+    setup()
+    expect(mutateHook).toHaveBeenCalledWith({ awaitInvalidation: true })
   })
 
   it("reopens the dialog with the server's message on failure", async () => {

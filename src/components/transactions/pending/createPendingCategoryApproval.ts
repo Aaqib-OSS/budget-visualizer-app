@@ -7,10 +7,12 @@ import type { Transaction } from '@types'
  * Category assignment for the pending list: picking a category approves the row.
  * Same shape as `createTransactionsTableCategoryAssignment`, so the list card and
  * category dialog take either. `mutatePendingTransaction`'s own `onSuccess`
- * invalidates, and the refetch drops the approved row from the list.
+ * invalidates, and the refetch drops the approved row from the list. It awaits that
+ * invalidation so the row keeps its saving state until it is gone, rather than
+ * flashing a live "Assign category" button a second click could re-approve.
  */
 export function createPendingCategoryApproval() {
-  const mutation = mutatePendingTransaction()
+  const mutation = mutatePendingTransaction({ awaitInvalidation: true })
 
   const [categoryDialogOpen, setCategoryDialogOpen] = createSignal(false)
   const [categoryDialogTarget, setCategoryDialogTarget] = createSignal<Transaction | null>(null)

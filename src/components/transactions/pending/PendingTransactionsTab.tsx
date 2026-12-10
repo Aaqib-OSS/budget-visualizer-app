@@ -48,6 +48,7 @@ export default function PendingTransactionsTab(): JSX.Element {
         openCategoryDialog={approval.openCategoryDialog}
         rowHref={(r) => `/budget-visualizer/transactions/pending/${r.id}/edit`}
         assignDisabledReason={assignDisabledReason}
+        listLabel="Pending review"
         emptyMessage="Nothing waiting for review."
         listTestId="pending-transactions-list"
       />

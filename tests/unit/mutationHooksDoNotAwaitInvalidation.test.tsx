@@ -66,4 +66,23 @@ describe('mutation hooks run mutate() callbacks without waiting for invalidation
     expect(result.isPending).toBe(false)
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.pendingTransaction.detail(9) })
   })
+
+  it('mutatePendingTransaction({ awaitInvalidation: true }) holds mutate() until invalidation settles', async () => {
+    const client = new QueryClient()
+    let release!: () => void
+    const spy = vi.spyOn(client, 'invalidateQueries').mockReturnValue(new Promise<void>((r) => (release = r)))
+    const wrapper = (props: { children: JSX.Element }) => (
+      <QueryClientProvider client={client}>{props.children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => mutatePendingTransaction({ awaitInvalidation: true }), { wrapper })
+    const onSuccess = vi.fn()
+
+    void result.mutate({ pendingTransactionId: 9, budgetCategory: 'Food' }).then(onSuccess)
+
+    await vi.waitFor(() => expect(spy).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(onSuccess).not.toHaveBeenCalled()
+    release()
+    await vi.waitFor(() => expect(onSuccess).toHaveBeenCalled())
+  })
 })
