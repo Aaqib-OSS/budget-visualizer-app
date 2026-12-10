@@ -53,9 +53,8 @@ export default function TransactionsTableListCard(props: {
         </Show>
 
         <Show when={!props.isLoadingCondition() && props.paginatedData().length > 0}>
-          <ul
-            // Preflight's list-style: none drops list semantics in Safari/VoiceOver; the role restores them.
-            role="list" // NOSONAR
+          <ul // NOSONAR: Preflight's list-style: none drops list semantics in Safari/VoiceOver; the role restores them.
+            role="list"
             aria-label={props.listLabel ?? 'Transactions'}
             class="space-y-2"
             data-testid={props.listTestId ?? 'transactions-table'}
