@@ -70,7 +70,7 @@ describe('TransactionsTableListCard optional props', () => {
     )
   })
 
-  it('disables assign with the reason as title and muted text', () => {
+  it('disables assign with the reason as muted text linked by aria-describedby', () => {
     const reason = PENDING_NOT_APPROVABLE_REASON
     const { openCategoryDialog } = renderCard([row(1), row(2)], {
       assignDisabledReason: (r) => (r.id === 1 ? reason : undefined),

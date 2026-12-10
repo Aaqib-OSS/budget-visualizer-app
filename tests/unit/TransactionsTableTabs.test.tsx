@@ -127,7 +127,23 @@ describe('TransactionsTable tabs', () => {
     renderAt('/budget-visualizer/transactions?tab=pending')
     expect(screen.getByTestId('transactions-tab-pending')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('pending-tab-content')).toBeInTheDocument()
-    expect(screen.queryByTestId('recent-list-card')).not.toBeInTheDocument()
+    // Recent stays mounted (hidden) so its pager keeps its page.
+    expect(screen.getByTestId('recent-list-card').closest('[hidden]')).not.toBeNull()
+  })
+
+  it('keeps Recent mounted through a round trip, so its page is not reset', () => {
+    renderAt('/budget-visualizer/transactions')
+    const recent = screen.getByTestId('recent-list-card')
+    expect(recent.closest('[hidden]')).toBeNull()
+
+    press(screen.getByTestId('transactions-tab-pending'))
+    expect(recent.isConnected).toBe(true)
+    expect(recent.closest('[hidden]')).not.toBeNull()
+
+    press(screen.getByTestId('transactions-tab-recent'))
+    // Same node, not a remount: a remounted pager would reset the offset to 0.
+    expect(screen.getByTestId('recent-list-card')).toBe(recent)
+    expect(recent.closest('[hidden]')).toBeNull()
   })
 
   it('filters survive a round trip through Pending', () => {

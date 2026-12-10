@@ -91,7 +91,8 @@ export default function TransactionsTable() {
           <TransactionsTableSelects dataTestId="transactions-table-selects" />
         </div>
 
-        <TabsContent value="recent" class="space-y-6">
+        {/* Force-mounted and hidden on Pending: an unmount would remount the pager, whose mount resets the page to 1. */}
+        <TabsContent value="recent" forceMount hidden={tab() !== 'recent'} class="space-y-6">
           <TransactionsTableListCard
             cardTitle={data.cardTitle}
             isLoadingCondition={data.isLoadingCondition}

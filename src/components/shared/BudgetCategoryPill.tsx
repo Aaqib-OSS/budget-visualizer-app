@@ -10,8 +10,6 @@ export function AssignBudgetCategoryButton(props: {
   onClick: () => void
   dataTestId: string
   disabled?: boolean
-  /** Tooltip. */
-  title?: string
   /** Id of the element that describes the button, e.g. why it is disabled. */
   describedBy?: string
   class?: string
@@ -25,7 +23,6 @@ export function AssignBudgetCategoryButton(props: {
     <button
       type="button"
       disabled={props.disabled}
-      title={props.title}
       aria-describedby={props.describedBy}
       onClick={() => props.onClick()}
       data-testid={props.dataTestId}

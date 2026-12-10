@@ -42,7 +42,12 @@ function TabsTrigger(props: TabsTriggerProps) {
   )
 }
 
-type TabsContentProps = TabsPrimitive.TabsContentProps & { class?: string; children?: JSX.Element }
+type TabsContentProps = TabsPrimitive.TabsContentProps & {
+  class?: string
+  children?: JSX.Element
+  /** With `forceMount`, hides an inactive panel without unmounting it. */
+  hidden?: boolean
+}
 
 function TabsContent(props: TabsContentProps) {
   const rest = omit(props, 'class')
