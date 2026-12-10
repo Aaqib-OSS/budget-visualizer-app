@@ -51,7 +51,7 @@ transactions list has. The user wants:
 - No "Reviewed" list view. A reviewed row is a normal transaction under Recent.
 - No schema migration: review status is derived at read time from `pending_transactions.status`.
   (A one-off data repair is in scope — see below.)
-- Categorising an *ambiguous* memo does not clear its pending rows (each transaction needs its
+- Categorising an _ambiguous_ memo does not clear its pending rows (each transaction needs its
   own category). The memo-cascade sync is a safety net for non-ambiguous memos only.
 
 ## Anti-goals (would be a failure even if it works)
@@ -96,10 +96,11 @@ select changes; counts, summaries and the `status=` pending path are untouched. 
 from `getTransactionById` if cheap (builder's call).
 
 **Write: mark twins reviewed.**
+
 - `updateTransaction.ts`: when the PATCH sets `budget_category` to a non-null value (string
   or split array), within the same `withTransaction`, `UPDATE pending_transactions SET
-  status='reviewed', assigned_category=<category or first split / builder's choice>,
-  reviewed_at=now() WHERE user_id=$user AND status='pending' AND <match on the updated row>`.
+status='reviewed', assigned_category=<category or first split / builder's choice>,
+reviewed_at=now() WHERE user_id=$user AND status='pending' AND <match on the updated row>`.
 - `updateMemo.ts`: after the cascade `UPDATE transactions … WHERE memo_id=…`, mark pending
   twins of the affected transactions reviewed in the same DB transaction (e.g. join through
   `transactions` on `memo_id` + `user_id` with the shared match predicate).
@@ -147,6 +148,7 @@ memo params. Filter params stay in the URL untouched, so switching back to Recen
 **Pending tab content.** A `PendingTransactionsListCard` (or the existing
 `TransactionsTableListCard` with a pending data source) renders pending rows through
 `TransactionsTableRow`:
+
 - Rows are converted with the existing `parseRow` (`pendingTransactionsTableUtils.ts`), which
   maps to the `Transaction` shape. Keep the pending row id for the mutation.
 - Category assign opens the same `CategoryTreeSelectDialog`; on select it calls
@@ -182,6 +184,7 @@ include `pendingTransactions.all`, so the Pending tab refetches. Verify the pend
 is not left stale where it matters.
 
 **Routing and nav.**
+
 - Remove `{ path: '/budget-visualizer/transactions/pending', title: 'Pending' }` from
   `BudgetVisualizer.tsx` `menuSections`.
 - `/transactions/pending` route becomes a `Redirect` to `/budget-visualizer/transactions?tab=pending`.
@@ -190,6 +193,7 @@ is not left stale where it matters.
   them; keep `parseRow`.
 
 **Tests.**
+
 - Unit: tab param ↔ state; pending rows render via the shared row; assign calls the pending
   mutation with the pending id; needs-review badge shows only for `review_status==='pending'`;
   pending description link href.

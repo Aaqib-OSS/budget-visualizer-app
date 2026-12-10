@@ -39,12 +39,14 @@ Work in a worktree off `origin/main` (the main checkout has unrelated uncommitte
 ### Task A1: Shared twin predicate and `review_status` on list rows
 
 **Files:**
+
 - Create: `src/handlers/resourceQuerier/resources/helpers/pendingTwin.ts`
 - Modify: `src/handlers/resourceQuerier/resources/helpers/assembleTransactionsQuery.ts` (row select, ~line 193)
 - Modify: `src/handlers/resourceQuerier/types/index.ts` (Transaction row type gains `review_status`)
 - Test: `src/handlers/resourceQuerier/tests/resources/transactions/pendingReviewSync.integration.test.ts` (new), `src/handlers/resourceQuerier/tests/helpers/assembleTransactionsQuery.test.ts`
 
 **Interfaces:**
+
 - Produces: `pendingTwinMatch(t: string, p: string): string` — SQL boolean fragment over aliases `t` (transactions) and `p` (pending_transactions) implementing the Global Constraints match, including `p.user_id = t.user_id`. No placeholders.
 - Produces: `PENDING_RESOLVED_TXN_NUMBER(p: string): string` — the COALESCE expression above.
 - Produces: `REVIEW_STATUS_SELECT: string` — `CASE WHEN EXISTS(… status='pending') THEN 'pending' WHEN EXISTS(…) THEN 'reviewed' END AS review_status`, built from `pendingTwinMatch('t','p')`.
@@ -68,10 +70,12 @@ Work in a worktree off `origin/main` (the main checkout has unrelated uncommitte
 ### Task A2: `updateTransaction` marks the twin reviewed
 
 **Files:**
+
 - Modify: `src/handlers/resourceQuerier/resources/transactions/updateTransaction.ts` (inside `withTransaction`, after the update query)
 - Test: `pendingReviewSync.integration.test.ts`, `tests/resources/transactions/updateTransaction.test.ts`
 
 **Interfaces:**
+
 - Consumes: `markTwinsReviewedSql`, `pendingTwinMatch` from A1.
 - Produces: `assignedCategoryLabel(bc: string | SplitBudgetCategory[]): string | null` in `pendingTwin.ts` — string → itself; non-empty array → first split's `budget_category_id`; else `null`. Truncate to 100 chars.
 
@@ -90,6 +94,7 @@ Work in a worktree off `origin/main` (the main checkout has unrelated uncommitte
 ### Task A3: `updateMemo` cascade marks twins reviewed
 
 **Files:**
+
 - Modify: `src/handlers/resourceQuerier/resources/transactions/updateMemo.ts` (inside the propagate branch, after the cascade `UPDATE transactions`)
 - Test: `pendingReviewSync.integration.test.ts`, `tests/resources/transactions/updateMemo.test.ts`
 
@@ -105,6 +110,7 @@ Work in a worktree off `origin/main` (the main checkout has unrelated uncommitte
 ### Task A4: One-off repair script
 
 **Files:**
+
 - Create: `db/repairs/2026-12-09_pending_review_resync.sql`
 - Test: `pendingReviewSync.integration.test.ts` (reads and executes the file)
 
@@ -125,12 +131,14 @@ Branch `feat/pending-transactions-tab` off `main`. Commit the spec and this plan
 ### Task B1: `review_status` type and "Needs review" badge on Recent
 
 **Files:**
+
 - Modify: `src/types/index.ts` (`Transaction`, `PendingTransaction`)
 - Create: `src/components/transactions/table/NeedsReviewBadge.tsx`
 - Modify: `src/components/transactions/table/TransactionsTableRowPrimaryColumn.tsx`
 - Test: `tests/unit/TransactionsTableRowPrimaryColumn.test.tsx` (new or extend existing)
 
 **Interfaces:**
+
 - Produces: `Transaction.review_status?: 'pending' | 'reviewed' | null` (read-only doc comment); `PendingTransaction.transaction_number?: string | null`.
 - Produces: `NeedsReviewBadge(props: { id: number | undefined }): JSX.Element` — `Badge` in caution colour, text `Needs review`, `data-testid="needs-review-<id>"`.
 - Produces: `TransactionsTableRowPrimaryColumn` gains optional `href?: string` (default `/budget-visualizer/transactions/${id}/edit`).
@@ -143,10 +151,12 @@ Branch `feat/pending-transactions-tab` off `main`. Commit the spec and this plan
 ### Task B2: Pending data always `pending`, unfiltered
 
 **Files:**
+
 - Modify: `src/api/hooks/transactions/usePendingTransactions.ts`, `src/api/hooks/transactions/useTransactionsCount.ts`, `src/api/queryKeys.ts` (`pendingTransactions.list(limit)`), `src/stores/transactionsStore.ts` (remove `selectedStatus`, `setSelectedStatus`)
 - Test: `tests/unit/transactionQueryHooks.test.ts`, `tests/unit/transactionsStore.test.ts`
 
 **Interfaces:**
+
 - Produces: `usePendingTransactions()` — infinite query keyed `queryKeys.pendingTransactions.list(limit)`, always sends `{ limit, offset, status: 'pending' }`, no memo params.
 - Produces: `useTransactionsCount(status)` — when `status` is set, sends only `{ status }` and its key ignores memo/timeframe/category.
 
@@ -157,6 +167,7 @@ Branch `feat/pending-transactions-tab` off `main`. Commit the spec and this plan
 ### Task B3: Pending list rows and approval
 
 **Files:**
+
 - Create: `src/components/transactions/pending/toPendingListRow.ts`
 - Create: `src/components/transactions/pending/createPendingCategoryApproval.ts`
 - Create: `src/components/transactions/pending/usePendingTransactionsList.ts` (replaces `usePendingTransactionsTable.ts`; paging logic carried over)
@@ -164,6 +175,7 @@ Branch `feat/pending-transactions-tab` off `main`. Commit the spec and this plan
 - Test: `tests/unit/toPendingListRow.test.ts`, `tests/unit/createPendingCategoryApproval.test.ts`, `tests/unit/usePendingTransactionsList.test.ts` (port of `usePendingTransactionsTable.test.ts`)
 
 **Interfaces:**
+
 - Consumes: `parseRow` (`pendingTransactionsTableUtils.ts`, keep), `mutatePendingTransaction()`.
 - Produces: `isApprovable(row: PendingTransaction): boolean` — true iff `row.transaction_number` or the parsed jsonb `transaction_number` is non-blank after trim (mirrors backend `resolveTransactionNumber`).
 - Produces: `toPendingListRow(row: PendingTransaction): Transaction` — `parseRow(row)` (its `id` is the pending id).
@@ -178,12 +190,14 @@ Branch `feat/pending-transactions-tab` off `main`. Commit the spec and this plan
 ### Task B4: Recent / Pending tabs on the Transactions page
 
 **Files:**
+
 - Create: `src/components/transactions/table/useTransactionsTab.ts`
 - Create: `src/components/transactions/pending/PendingTransactionsTab.tsx`
 - Modify: `src/components/transactions/table/TransactionsTable.tsx`
 - Test: `tests/unit/useTransactionsTab.test.ts`, `tests/unit/PendingTransactionsTab.test.tsx`
 
 **Interfaces:**
+
 - Produces: `useTransactionsTab(): { tab: Accessor<'recent' | 'pending'>; setTab: (t: 'recent' | 'pending') => void }` — reads `tab` from `useLocation().search`; `setTab` `navigate`s with `replace: true`, setting `tab=pending` or deleting `tab`, preserving every other param.
 - Produces: `PendingTransactionsTab(): JSX.Element` — `ApiErrorAlert` (query error and approval error), `TransactionsTableListCard` with `cardTitle="Pending review"`, `rowHref = r => /budget-visualizer/transactions/pending/${r.id}/edit`, `assignDisabledReason` from `isApprovable`, `emptyMessage="Nothing waiting for review."`, `listTestId="pending-transactions-list"`, no `openSplitDrawer`; `TransactionsTablePagination status="pending"`; its own `CategoryTreeSelectDialog`.
 - `TransactionsTable` layout: everything above `TransactionsTableSelects` unchanged; then `Tabs` (`@components/ui/tabs`, `value={tab()}`, `onChange={setTab}`) with triggers `Recent` (`data-testid="transactions-tab-recent"`) and `Pending` (`data-testid="transactions-tab-pending"`). `TransactionsTableSelects` stays **mounted** (its URL sync must keep running) but is wrapped in an element with `hidden` when `tab() === 'pending'`. Recent content = existing list card + pagination + dialogs; Pending content = `<PendingTransactionsTab />`.
@@ -195,6 +209,7 @@ Branch `feat/pending-transactions-tab` off `main`. Commit the spec and this plan
 ### Task B5: Routing, nav, cleanup, E2E
 
 **Files:**
+
 - Modify: `src/App.tsx` (`/transactions/pending` → component rendering `<Redirect href="/budget-visualizer/transactions?tab=pending" />`; keep `/transactions/pending/:pendingTransactionId/edit`)
 - Modify: `src/components/layout/BudgetVisualizer.tsx` (remove the Pending menu item)
 - Delete: `PendingTransactionsTable.tsx`, `PendingTransactionsTableCells.tsx`, `usePendingTransactionsTable.ts`, `tests/unit/usePendingTransactionsTable.test.ts`; trim `pendingTransactionsTableUtils.ts` to `parseRow` (drop `transactionColumns`, `getCell`, `formatCell` if unused)
