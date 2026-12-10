@@ -21,9 +21,6 @@ const DataImportPage = lazy(() => import('@components/dataImport/DataImportPage'
 const AccountSettingsPage = lazy(() => import('@components/settings/AccountSettingsPage'))
 const RecurringPage = lazy(() => import('@components/recurring/RecurringPage'))
 const NetWorthPage = lazy(() => import('@components/netWorth/NetWorthPage'))
-const PendingTransactionsTable = lazy(
-  () => import('@components/transactions/pending/PendingTransactionsTable'),
-)
 const TransactionEditPage = lazy(() => import('@components/transactions/forms/TransactionEditPage'))
 const TransactionsTable = lazy(() => import('@components/transactions/table/TransactionsTable'))
 const TransactionsWithTimeframeSummaryRoute = lazy(
@@ -45,6 +42,9 @@ function AppLayout(props: { children?: JSX.Element }) {
 
 const toTransactions = () => <Redirect href="/budget-visualizer/transactions" />
 
+// Pending moved into a tab on the Transactions page; keep old bookmarks working.
+const toPendingTab = () => <Redirect href="/budget-visualizer/transactions?tab=pending" />
+
 const Router = createRouter({
   routes: [
     { path: '/login', component: Login },
@@ -60,7 +60,7 @@ const Router = createRouter({
         { path: '/transactions', component: TransactionsTable },
         { path: '/transactions/months/:month/summary', component: TransactionsWithTimeframeSummaryRoute },
         { path: '/transactions/weeks/:week/summary', component: TransactionsWithTimeframeSummaryRoute },
-        { path: '/transactions/pending', component: PendingTransactionsTable },
+        { path: '/transactions/pending', component: toPendingTab },
         { path: '/transactions/pending/:pendingTransactionId/edit', component: TransactionEditPage },
         { path: '/transactions/:transactionId/edit', component: TransactionEditPage },
         { path: '/memos', component: MemosTable },

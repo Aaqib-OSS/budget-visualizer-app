@@ -1,34 +1,26 @@
 import type { Locator, Page } from '@playwright/test'
 
+/** The Pending tab of the Transactions page. */
 export class PendingTransactionsPage {
   readonly page: Page
-  readonly heading: Locator
-  readonly table: Locator
-  readonly skeleton: Locator
-  readonly errorAlert: Locator
   readonly pendingTab: Locator
-  readonly reviewedTab: Locator
+  readonly recentTab: Locator
+  readonly list: Locator
+  readonly errorAlert: Locator
 
   constructor(page: Page) {
     this.page = page
-    this.heading = page.getByRole('heading', { name: /pending transactions/i })
-    this.table = page.getByTestId('pending-transactions-table')
-    this.skeleton = page.getByTestId('pending-transactions-table-skeleton')
-    this.errorAlert = page.getByTestId('pending-transactions-table-error-alert')
-    const segmented = page.getByTestId('view-mode-segmented')
-    this.pendingTab = segmented.getByRole('button', { name: 'Pending' })
-    this.reviewedTab = segmented.getByRole('button', { name: 'Reviewed' })
+    this.pendingTab = page.getByTestId('transactions-tab-pending')
+    this.recentTab = page.getByTestId('transactions-tab-recent')
+    this.list = page.getByTestId('pending-transactions-list')
+    this.errorAlert = page.getByTestId('pending-transactions-error-alert')
   }
 
   async goto() {
-    await this.page.goto('/budget-visualizer/transactions/pending')
+    await this.page.goto('/budget-visualizer/transactions?tab=pending')
   }
 
-  async switchToReviewed() {
-    await this.reviewedTab.click()
-  }
-
-  async switchToPending() {
-    await this.pendingTab.click()
+  assignCategoryButton(id: number | string): Locator {
+    return this.page.getByTestId(`assign-category-${id}`)
   }
 }

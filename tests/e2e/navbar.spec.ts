@@ -48,6 +48,14 @@ authenticatedTest.describe('NavBar (authenticated)', () => {
   })
 })
 
+authenticatedTest.describe('Side nav', () => {
+  authenticatedTest('has no Pending link', async ({ page, sidebar }) => {
+    await page.goto('/budget-visualizer/transactions')
+    await expect(sidebar.transactionsLink).toBeVisible()
+    await expect(sidebar.nav.getByRole('link', { name: 'Pending' })).toHaveCount(0)
+  })
+})
+
 authenticatedTest.describe('NavBar admin badge', () => {
   authenticatedTest.use({ authUser: E2E_ADMIN_USER })
 

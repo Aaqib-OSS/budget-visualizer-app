@@ -91,6 +91,8 @@ export async function installApiMocks(context: BrowserContext): Promise<ApiMocks
       balance: '1000.00',
       budget_category: null,
       memo_id: 200,
+      // A pending row for the same purchase exists, so Recent flags it "Needs review".
+      review_status: 'pending',
     },
     101: {
       id: 101,
@@ -116,6 +118,45 @@ export async function installApiMocks(context: BrowserContext): Promise<ApiMocks
       memo_id: 202,
     },
   }
+
+  /** `status = 'pending'` rows; approving one (PATCH) drops it from the list, like the real API. */
+  let pendingRows: Record<string, unknown>[] = [
+    {
+      id: 500,
+      transaction_number: '200001',
+      created_at: '2025-01-16T00:00:00Z',
+      transaction_data: {
+        transaction_number: '200001',
+        date: '2025-01-15',
+        description: 'POS PURCHASE',
+        memo: 'WHOLEFDS',
+        amount_debit: '-37.31',
+        amount_credit: '0',
+      },
+      amount_debit: '-37.31',
+      transaction_date: '2025-01-15',
+      memo_name: 'WHOLEFDS',
+      assigned_category: null,
+      status: 'pending',
+    },
+    {
+      id: 501,
+      transaction_number: null,
+      created_at: '2025-01-16T00:00:00Z',
+      transaction_data: {
+        date: '2025-01-16',
+        description: 'MYSTERY CHARGE',
+        memo: 'MYSTERY',
+        amount_debit: '-9.99',
+        amount_credit: '0',
+      },
+      amount_debit: '-9.99',
+      transaction_date: '2025-01-16',
+      memo_name: 'MYSTERY',
+      assigned_category: null,
+      status: 'pending',
+    },
+  ]
 
   const memos: Record<number, Record<string, unknown>> = {
     200: {
@@ -308,11 +349,15 @@ export async function installApiMocks(context: BrowserContext): Promise<ApiMocks
 
     if (path.includes('/transactions/pending')) {
       if (method === 'GET') {
-        await json(route, [])
+        const offset = Number(sp.get('offset') ?? 0)
+        const limit = Number(sp.get('limit') ?? pendingRows.length)
+        await json(route, pendingRows.slice(offset, offset + limit))
         return
       }
       if (method === 'PATCH') {
         if (await rejectIfInvalid(route, validatePendingTransactionPatch(req.postDataJSON()))) return
+        const id = Number(path.match(/\/transactions\/pending\/(\d+)$/)?.[1])
+        pendingRows = pendingRows.filter((r) => r.id !== id)
         await json(route, { ok: true })
         return
       }
