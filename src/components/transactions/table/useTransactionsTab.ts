@@ -25,7 +25,8 @@ export function useTransactionsTab(): {
     if (next === 'pending') sp.set('tab', 'pending')
     else sp.delete('tab')
     const qs = sp.toString()
-    navigate(`${loc.pathname}${qs ? `?${qs}` : ''}${loc.hash ?? ''}`, { replace: true })
+    const search = qs ? '?' + qs : ''
+    navigate(`${loc.pathname}${search}${loc.hash ?? ''}`, { replace: true })
   }
 
   return { tab, setTab }

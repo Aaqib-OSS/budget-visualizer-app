@@ -6,7 +6,8 @@ import { parseRow } from './pendingTransactionsTableUtils'
 export const PENDING_NOT_APPROVABLE_REASON = "No transaction number — can't be approved"
 
 function nonBlank(value: unknown): boolean {
-  return value != null && String(value).trim() !== ''
+  if (typeof value === 'string') return value.trim() !== ''
+  return typeof value === 'number'
 }
 
 /**

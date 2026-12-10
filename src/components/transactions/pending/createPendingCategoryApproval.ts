@@ -27,7 +27,7 @@ export function createPendingCategoryApproval() {
 
   function handleCategorySelect(budgetCategory: string) {
     const target = categoryDialogTarget()
-    if (!target || target.id == null) return
+    if (target?.id == null) return
     setCategoryAssignError(null)
     setMutatingTransactionId(target.id)
     void mutation.mutate({ pendingTransactionId: target.id, budgetCategory }).then(
