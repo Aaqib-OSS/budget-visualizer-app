@@ -18,6 +18,8 @@ export default function TransactionsTableRowCategoryColumn(props: {
   mutatingTransactionId: Accessor<number | null>
   openCategoryDialog: (row: Transaction) => void
   openSplitDrawer?: (row: Transaction) => void
+  /** When set, the assign button is disabled and this is shown as its title and beside it. */
+  assignDisabledReason?: string
 }) {
   const row = () => props.row
 
@@ -73,10 +75,24 @@ export default function TransactionsTableRowCategoryColumn(props: {
               <Show
                 when={typeof row().budget_category === 'string' && row().budget_category}
                 fallback={
-                  <AssignBudgetCategoryButton
-                    onClick={() => props.openCategoryDialog(row())}
-                    dataTestId={`assign-category-${row().id}`}
-                  />
+                  <>
+                    <AssignBudgetCategoryButton
+                      onClick={() => props.openCategoryDialog(row())}
+                      dataTestId={`assign-category-${row().id}`}
+                      disabled={props.assignDisabledReason != null}
+                      title={props.assignDisabledReason}
+                    />
+                    <Show when={props.assignDisabledReason}>
+                      {(reason) => (
+                        <span
+                          class="text-xs text-muted-foreground"
+                          data-testid={`assign-disabled-reason-${row().id}`}
+                        >
+                          {reason()}
+                        </span>
+                      )}
+                    </Show>
+                  </>
                 }
               >
                 <BudgetCategoryPill

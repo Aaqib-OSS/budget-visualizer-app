@@ -10,6 +10,8 @@ export function AssignBudgetCategoryButton(props: {
   onClick: () => void
   dataTestId: string
   disabled?: boolean
+  /** Tooltip; e.g. why the button is disabled. */
+  title?: string
   class?: string
   /** When false, matches compact contexts that omit the tag icon. */
   showIcon?: boolean
@@ -21,6 +23,7 @@ export function AssignBudgetCategoryButton(props: {
     <button
       type="button"
       disabled={props.disabled}
+      title={props.title}
       onClick={() => props.onClick()}
       data-testid={props.dataTestId}
       class={cn(

@@ -16,6 +16,14 @@ export default function TransactionsTableListCard(props: {
   mutatingTransactionId: Accessor<number | null>
   openCategoryDialog: (row: Transaction) => void
   openSplitDrawer?: (row: Transaction) => void
+  /** Description link target per row; defaults to the transaction edit page. */
+  rowHref?: (row: Transaction) => string
+  /** A string disables the row's assign button and is shown as the reason. */
+  assignDisabledReason?: (row: Transaction) => string | undefined
+  /** Defaults to "No transactions for the current filters." */
+  emptyMessage?: string
+  /** Defaults to `transactions-table`. */
+  listTestId?: string
 }): JSX.Element {
   return (
     <Card>
@@ -43,7 +51,12 @@ export default function TransactionsTableListCard(props: {
         </Show>
 
         <Show when={!props.isLoadingCondition() && props.paginatedData().length > 0}>
-          <ul role="list" aria-label="Transactions" class="space-y-2" data-testid="transactions-table">
+          <ul
+            role="list"
+            aria-label="Transactions"
+            class="space-y-2"
+            data-testid={props.listTestId ?? 'transactions-table'}
+          >
             <For each={props.paginatedData()}>
               {(row) => (
                 <TransactionsTableRow
@@ -52,6 +65,8 @@ export default function TransactionsTableListCard(props: {
                   mutatingTransactionId={props.mutatingTransactionId}
                   openCategoryDialog={props.openCategoryDialog}
                   openSplitDrawer={props.openSplitDrawer}
+                  href={props.rowHref?.(row)}
+                  assignDisabledReason={props.assignDisabledReason?.(row)}
                 />
               )}
             </For>
@@ -59,7 +74,9 @@ export default function TransactionsTableListCard(props: {
         </Show>
 
         <Show when={!props.isLoadingCondition() && props.paginatedData().length === 0}>
-          <div class="py-8 text-center text-muted-foreground">No transactions for the current filters.</div>
+          <div class="py-8 text-center text-muted-foreground">
+            {props.emptyMessage ?? 'No transactions for the current filters.'}
+          </div>
         </Show>
       </CardContent>
     </Card>
