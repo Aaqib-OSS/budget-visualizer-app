@@ -1,13 +1,18 @@
 import { flush } from 'solid-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { queryKeys } from '@api/queryKeys'
 import {
   clearAllFilters,
   selectMonthView,
-  setSelectedStatus,
+  selectMemoView,
   setTransactionsTableLimit,
 } from '@stores/transactionsStore'
 
-type Options = { queryFn: (ctx: { pageParam: number }) => Promise<unknown>; enabled?: boolean }
+type Options = {
+  queryKey: unknown
+  queryFn: (ctx: { pageParam: number }) => Promise<unknown>
+  enabled?: boolean
+}
 let last!: Options
 vi.mock('@tanstack/solid-query', () => ({
   useQuery: (o: () => Options) => ((last = o()), {}),
@@ -40,6 +45,19 @@ describe('transaction query hooks', () => {
     expect(sent()[1].params).toEqual(expect.objectContaining({ status: 'reviewed', count: true }))
   })
 
+  it('useTransactionsCount for a status ignores the memo, period and category', async () => {
+    selectMemoView('Coffee', 7)
+    flush()
+    useTransactionsCount(() => 'pending')
+    const key = last.queryKey
+    await run()
+    expect(sent()[1].params).toEqual({ status: 'pending', count: true })
+    selectMemoView('Tea', 8)
+    flush()
+    useTransactionsCount(() => 'pending')
+    expect(last.queryKey).toEqual(key)
+  })
+
   it('useTransactionsCount scopes regular rows by the active period', async () => {
     selectMonthView('03-2026')
     flush()
@@ -53,12 +71,13 @@ describe('transaction query hooks', () => {
   it('usePendingTransactions pages /transactions/pending by status', async () => {
     setTransactionsTableLimit(25)
     flush()
-    setSelectedStatus('pending')
+    selectMemoView('Coffee', 7)
     flush()
     usePendingTransactions()
+    expect(last.queryKey).toEqual(queryKeys.pendingTransactions.list(25))
     await run()
     expect(sent()[0]).toBe('/transactions/pending')
-    expect(sent()[1].params).toEqual(expect.objectContaining({ limit: 25, offset: 0, status: 'pending' }))
+    expect(sent()[1].params).toEqual({ limit: 25, offset: 0, status: 'pending' })
   })
 
   it('useBudgetCategorySummary asks for the hierarchy sum for the period', async () => {

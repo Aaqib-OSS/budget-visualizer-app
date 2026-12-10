@@ -1,5 +1,5 @@
 import { createStore } from 'solid-js'
-import type { PendingTransactionStatus, ViewMode } from '@types'
+import type { ViewMode } from '@types'
 
 export type TransactionsState = {
   selectedDay: string
@@ -9,7 +9,6 @@ export type TransactionsState = {
   selectedMemoId: number | null
   selectedWeek: string
   selectedBudgetCategory: string | null
-  selectedStatus: PendingTransactionStatus
   viewMode: ViewMode
   memosTableLimit: number
   memosTableOffset: number
@@ -27,7 +26,6 @@ const initial: TransactionsState = {
   selectedMemoId: null,
   selectedWeek: '',
   selectedBudgetCategory: null,
-  selectedStatus: 'pending',
   viewMode: null,
   memosTableLimit: 100,
   memosTableOffset: 0,
@@ -225,10 +223,4 @@ export function setSelectedBudgetCategory(
       s.transactionsTableOffset = 0
     })
   }
-}
-
-export function setSelectedStatus(status: PendingTransactionStatus): void {
-  setTransactionsState((s) => {
-    s.selectedStatus = status
-  })
 }

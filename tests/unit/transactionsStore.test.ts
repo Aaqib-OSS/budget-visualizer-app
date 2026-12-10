@@ -9,7 +9,6 @@ import {
   selectMemoView,
   setMemosTableLimit,
   setSelectedBudgetCategory,
-  setSelectedStatus,
   setTransactionsTableLimit,
   setViewMode,
   syncMemoFromSummaryData,
@@ -35,16 +34,10 @@ describe('transactionsStore', () => {
     setTransactionsTableLimit(10)
     updateTransactionsTableOffset(20)
     updatePendingTableOffset(30)
-    setSelectedStatus('reviewed')
     setViewMode('month')
     flush()
     expect([s.memosTableLimit, s.memosTableOffset, s.transactionsTableLimit]).toEqual([25, 50, 10])
-    expect([s.transactionsTableOffset, s.pendingTableOffset, s.selectedStatus, s.viewMode]).toEqual([
-      20,
-      30,
-      'reviewed',
-      'month',
-    ])
+    expect([s.transactionsTableOffset, s.pendingTableOffset, s.viewMode]).toEqual([20, 30, 'month'])
   })
 
   it('selecting a view clears the other selections and the table offset', () => {

@@ -13,6 +13,10 @@ export default function TransactionsTableRow(props: {
   mutatingTransactionId: Accessor<number | null>
   openCategoryDialog: (row: Transaction) => void
   openSplitDrawer?: (row: Transaction) => void
+  /** Description link target; defaults to the transaction edit page. */
+  href?: string
+  /** When set, the assign button is disabled and this is shown as the reason. */
+  assignDisabledReason?: string
 }) {
   const row = () => props.row
   const money = createTransactionsTableRowMoney(row)
@@ -27,6 +31,7 @@ export default function TransactionsTableRow(props: {
         row={props.row}
         isCredit={money.isCredit}
         isMemoAmbiguous={isMemoAmbiguous}
+        href={props.href}
       />
 
       <TransactionsTableRowCategoryColumn
@@ -37,6 +42,7 @@ export default function TransactionsTableRow(props: {
         mutatingTransactionId={props.mutatingTransactionId}
         openCategoryDialog={props.openCategoryDialog}
         openSplitDrawer={props.openSplitDrawer}
+        assignDisabledReason={props.assignDisabledReason}
       />
 
       <TransactionsTableRowAmounts row={props.row} hasDebit={money.hasDebit} hasCredit={money.hasCredit} />

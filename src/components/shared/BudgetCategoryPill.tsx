@@ -10,6 +10,8 @@ export function AssignBudgetCategoryButton(props: {
   onClick: () => void
   dataTestId: string
   disabled?: boolean
+  /** Id of the element that describes the button, e.g. why it is disabled. */
+  describedBy?: string
   class?: string
   /** When false, matches compact contexts that omit the tag icon. */
   showIcon?: boolean
@@ -21,6 +23,7 @@ export function AssignBudgetCategoryButton(props: {
     <button
       type="button"
       disabled={props.disabled}
+      aria-describedby={props.describedBy}
       onClick={() => props.onClick()}
       data-testid={props.dataTestId}
       class={cn(

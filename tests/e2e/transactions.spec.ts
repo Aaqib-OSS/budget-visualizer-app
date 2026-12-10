@@ -28,7 +28,6 @@ test.describe('Transactions (authenticated)', () => {
     await transactionsPage.goto()
     await expect(sidebar.nav).toBeVisible()
     await expect(sidebar.transactionsLink).toBeVisible()
-    await expect(sidebar.pendingLink).toBeVisible()
     await expect(sidebar.memosLink).toBeVisible()
     await expect(sidebar.budgetCategoriesLink).toBeVisible()
     await expect(sidebar.loanCalculatorLink).toBeVisible()

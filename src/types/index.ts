@@ -173,6 +173,8 @@ export type Transaction = {
   is_split?: boolean
   /** The row's memo `ambiguous` flag, from the list endpoint; `null` with no (owned) memo. Read-only. */
   memo_ambiguous?: boolean | null
+  /** Review state of the matching pending row, from the list endpoint; missing/`null` = none. Read-only. */
+  review_status?: 'pending' | 'reviewed' | null
 }
 
 /** PATCH `/transactions/:id` — `id` required; other fields optional. */
@@ -180,6 +182,7 @@ export type TransactionPatch = Partial<Transaction> & { id: number }
 
 export type PendingTransaction = {
   id: number
+  transaction_number?: string | null
   created_at: string
   transaction_data: string | Transaction // JSONB field - can be a JSON string or parsed object
   reviewed_at?: string

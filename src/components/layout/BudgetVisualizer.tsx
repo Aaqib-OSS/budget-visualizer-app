@@ -16,7 +16,6 @@ const menuSections: MenuSection[] = [
     label: 'Budget',
     items: [
       { path: '/budget-visualizer/transactions', title: 'Transactions' },
-      { path: '/budget-visualizer/transactions/pending', title: 'Pending' },
       { path: '/budget-visualizer/memos', title: 'Memos' },
       { path: '/budget-visualizer/recurring', title: 'Recurring' },
       { path: '/budget-visualizer/net-worth', title: 'Net worth' },

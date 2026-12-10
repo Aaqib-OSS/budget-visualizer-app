@@ -4,7 +4,6 @@ export class SidebarNav {
   readonly page: Page
   readonly nav: Locator
   readonly transactionsLink: Locator
-  readonly pendingLink: Locator
   readonly memosLink: Locator
   readonly budgetCategoriesLink: Locator
   readonly loanCalculatorLink: Locator
@@ -16,7 +15,6 @@ export class SidebarNav {
     this.page = page
     this.nav = page.getByRole('navigation', { name: /sidebar navigation/i })
     this.transactionsLink = this.nav.getByRole('link', { name: 'Transactions' })
-    this.pendingLink = this.nav.getByRole('link', { name: 'Pending' })
     this.memosLink = this.nav.getByRole('link', { name: 'Memos' })
     this.budgetCategoriesLink = this.nav.getByRole('link', { name: 'Budget Categories' })
     this.loanCalculatorLink = this.nav.getByRole('link', { name: 'Loan Calculator' })
@@ -27,10 +25,6 @@ export class SidebarNav {
 
   async navigateToTransactions() {
     await this.transactionsLink.click()
-  }
-
-  async navigateToPending() {
-    await this.pendingLink.click()
   }
 
   async navigateToMemos() {

@@ -2,12 +2,15 @@ import type { Accessor } from 'solid-js'
 import { Show } from 'solid-js'
 import { formatDate } from '@api/helpers/formatDate'
 import type { Transaction } from '@types'
+import NeedsReviewBadge from '@components/transactions/table/NeedsReviewBadge'
 import { TrendingDownIcon, TrendingUpIcon, WarningTriangleIcon } from '@shared/icons'
 
 export default function TransactionsTableRowPrimaryColumn(props: {
   row: Transaction
   isCredit: Accessor<boolean>
   isMemoAmbiguous: Accessor<boolean>
+  /** Description link target; defaults to the transaction edit page. */
+  href?: string
 }) {
   const row = () => props.row
 
@@ -27,7 +30,7 @@ export default function TransactionsTableRowPrimaryColumn(props: {
       <div class="min-w-0">
         <p class="font-medium truncate">
           <a
-            href={`/budget-visualizer/transactions/${row().id}/edit`}
+            href={props.href ?? `/budget-visualizer/transactions/${row().id}/edit`}
             class="hover:underline"
             data-testid={`transaction-link-${row().id}`}
           >
@@ -62,6 +65,10 @@ export default function TransactionsTableRowPrimaryColumn(props: {
                 <WarningTriangleIcon class="size-3" />
               </span>
             </Show>
+            {' · '}
+          </Show>
+          <Show when={row().review_status === 'pending'}>
+            <NeedsReviewBadge id={row().id} />
             {' · '}
           </Show>
           {formatDate(String(row().date))}

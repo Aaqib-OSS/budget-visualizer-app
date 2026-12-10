@@ -1,27 +1,20 @@
 import { useInfiniteQuery } from '@tanstack/solid-query'
 import { queryKeys } from '@api/queryKeys'
 import { fetchPendingTransactions } from '@api/transactions/fetchPendingTransactions'
-import { memoQuerySliceFromStore } from '@composables/memoQueryFromTransactionsStore'
 import { transactionsState } from '@stores/transactionsStore'
 
+/** The pending list is always the unfiltered `status=pending` set, regardless of the Recent filters. */
 export default function usePendingTransactions() {
   return useInfiniteQuery(() => {
     const limit = transactionsState.transactionsTableLimit
-    const { key: memoKey, params: memoParams } = memoQuerySliceFromStore()
-    const status = transactionsState.selectedStatus
 
     return {
-      queryKey: queryKeys.pendingTransactions.list(limit, memoKey, status),
+      queryKey: queryKeys.pendingTransactions.list(limit),
       initialPageParam: 0,
       queryFn: ({ pageParam }) => {
         const page = Number(pageParam)
 
-        return fetchPendingTransactions({
-          limit,
-          offset: page,
-          ...memoParams,
-          status: status || undefined,
-        })
+        return fetchPendingTransactions({ limit, offset: page, status: 'pending' })
       },
       getNextPageParam: (lastPage, allPages) => {
         if (lastPage.length < limit) return undefined

@@ -1,23 +1,6 @@
 import type { PendingTransaction, Transaction } from '@types'
 import { parsePendingTransactionData } from '../helpers/parsePendingTransactionData'
 
-export const transactionColumns = [
-  { prop: 'id', label: 'ID' },
-  { prop: 'transaction_date', label: 'Date' },
-  { prop: 'transaction_data', label: 'Transaction Data' },
-  { prop: 'memo_name', label: 'Memo' },
-  { prop: 'amount_debit', label: 'Amount Debit' },
-  { prop: 'assigned_category', label: 'Assigned Category' },
-  { prop: 'status', label: 'Status' },
-  { prop: 'created_at', label: 'Created At' },
-  { prop: 'reviewed_at', label: 'Reviewed At' },
-]
-
-export function getCell(row: PendingTransaction, prop: string): unknown {
-  if (prop === 'memo_name') return row.memo_name
-  return (row as unknown as Record<string, unknown>)[prop]
-}
-
 export function parseRow(row: PendingTransaction): Transaction {
   const transactionData = parsePendingTransactionData(row)
   return {
@@ -33,10 +16,4 @@ export function parseRow(row: PendingTransaction): Transaction {
     fees: transactionData?.fees?.toString() || '',
     budget_category: row.assigned_category || transactionData?.budget_category || '',
   }
-}
-
-export function formatCell(val: unknown): string {
-  if (val == null) return 'N/A'
-  if (typeof val === 'object') return JSON.stringify(val)
-  return String(val)
 }

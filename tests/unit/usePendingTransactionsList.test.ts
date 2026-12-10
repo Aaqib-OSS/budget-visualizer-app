@@ -1,12 +1,7 @@
 import { createRoot, flush, createStore } from 'solid-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PendingTransaction } from '@types'
-import {
-  setSelectedStatus,
-  setTransactionsTableLimit,
-  transactionsState,
-  updatePendingTableOffset,
-} from '@stores/transactionsStore'
+import { setTransactionsTableLimit, updatePendingTableOffset } from '@stores/transactionsStore'
 
 const row = (id: number) =>
   ({ id, transaction_data: { description: `t${id}` }, status: 'pending' }) as unknown as PendingTransaction
@@ -33,23 +28,21 @@ const [query, setQuery] = createStore({
 })
 vi.mock('@api/hooks/transactions/usePendingTransactions', () => ({ default: () => query }))
 
-const { usePendingTransactionsTable } =
-  await import('@components/transactions/pending/usePendingTransactionsTable')
+const { usePendingTransactionsList } =
+  await import('@components/transactions/pending/usePendingTransactionsList')
 
 function mount() {
-  const mounted = createRoot((dispose) => ({ state: usePendingTransactionsTable(), dispose }))
+  const mounted = createRoot((dispose) => ({ state: usePendingTransactionsList(), dispose }))
   // Effects make their first run on the flush after mount.
   flush()
   return mounted
 }
 
-describe('usePendingTransactionsTable', () => {
+describe('usePendingTransactionsList', () => {
   beforeEach(() => {
     setTransactionsTableLimit(2)
     flush()
     updatePendingTableOffset(0)
-    flush()
-    setSelectedStatus('pending')
     flush()
     setQuery((s) => {
       s.data.pages = [
@@ -84,28 +77,11 @@ describe('usePendingTransactionsTable', () => {
     dispose()
   })
 
-  it('returns to the first page when the status changes', () => {
+  it('maps rows onto transactions and looks up the raw pending row by id', () => {
     const { state, dispose } = mount()
-    updatePendingTableOffset(2)
-    flush()
-    state.setViewMode('reviewed')
-    flush()
-    expect(transactionsState.selectedStatus).toBe('reviewed')
-    expect(transactionsState.pendingTableOffset).toBe(0)
-    dispose()
-  })
-
-  it('opens the edit modal with the parsed row and closes it', () => {
-    const { state, dispose } = mount()
-    state.openModal(row(7))
-    flush()
-    expect(state.modalOpen()).toBe(true)
-    expect(state.pendingId()).toBe(7)
-    expect(state.editTxn()).toMatchObject({ id: 7, description: 't7' })
-    state.closeModal()
-    flush()
-    expect(state.modalOpen()).toBe(false)
-    expect(state.editTxn()).toBeNull()
+    expect(state.paginatedData()[0]).toMatchObject({ id: 1, description: 't1' })
+    expect(state.rawById(3)).toMatchObject({ id: 3, status: 'pending' })
+    expect(state.rawById(99)).toBeUndefined()
     dispose()
   })
 })
