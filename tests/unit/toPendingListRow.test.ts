@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { PendingTransaction } from '@types'
-import { isApprovable, toPendingListRow } from '@components/transactions/pending/toPendingListRow'
+import {
+  PENDING_NOT_APPROVABLE_REASON,
+  isApprovable,
+  toPendingListRow,
+} from '@components/transactions/pending/toPendingListRow'
 
 const pending = (over: Partial<PendingTransaction>) =>
   ({
@@ -50,5 +54,18 @@ describe('toPendingListRow', () => {
       pending({ transaction_data: { description: 'Coffee', memo: 'COFFEE', date: '2026-12-01' } as never }),
     )
     expect(row).toMatchObject({ id: 9, description: 'Coffee', memo: 'COFFEE', amount_debit: '12.50' })
+  })
+
+  it('blanks budget_category: a pending row is unapproved, whatever its jsonb or assigned category says', () => {
+    expect(
+      toPendingListRow(pending({ transaction_data: { budget_category: 'Food' } as never })).budget_category,
+    ).toBe('')
+    expect(toPendingListRow(pending({ assigned_category: 'Rent' })).budget_category).toBe('')
+  })
+})
+
+describe('PENDING_NOT_APPROVABLE_REASON', () => {
+  it('is the disabled-assign copy', () => {
+    expect(PENDING_NOT_APPROVABLE_REASON).toBe("No transaction number — can't be approved")
   })
 })

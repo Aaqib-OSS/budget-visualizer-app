@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Transaction } from '@types'
 import type { JSX } from '@solidjs/web'
 import { budgetCategoryColorsFromData } from '@composables/budgetCategoryColors'
+import { PENDING_NOT_APPROVABLE_REASON } from '@components/transactions/pending/toPendingListRow'
 
 vi.mock('@api/hooks/memos/useMemoById', () => ({ useMemoById: () => ({ data: undefined }) }))
 
@@ -70,7 +71,7 @@ describe('TransactionsTableListCard optional props', () => {
   })
 
   it('disables assign with the reason as title and muted text', () => {
-    const reason = "No transaction number — can't be approved"
+    const reason = PENDING_NOT_APPROVABLE_REASON
     const { openCategoryDialog } = renderCard([row(1), row(2)], {
       assignDisabledReason: (r) => (r.id === 1 ? reason : undefined),
     })

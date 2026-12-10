@@ -12,10 +12,14 @@ import TransactionsTableChartsRow from '@components/transactions/table/Transacti
 import TransactionsTableListCard from '@components/transactions/table/TransactionsTableListCard'
 import TransactionsTablePagination from '@components/transactions/table/TransactionsTablePagination'
 import TransactionsTableSelects from '@components/transactions/table/TransactionsTableSelects'
+import { useTransactionsTab } from '@components/transactions/table/useTransactionsTab'
+import PendingTransactionsTab from '@components/transactions/pending/PendingTransactionsTab'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@components/ui/tabs'
 import type { SplitBudgetCategory } from '@types'
 
 export default function TransactionsTable() {
   const data = createTransactionsTableDerivedData()
+  const { tab, setTab } = useTransactionsTab()
   const cat = createTransactionsTableCategoryAssignment()
   // Shares the row's saving indicator with category assignment.
   const split = createTransactionsTableSplitDrawer({ setMutatingTransactionId: cat.setMutatingTransactionId })
@@ -72,48 +76,70 @@ export default function TransactionsTable() {
         categoryColors={data.categoryColors}
       />
 
-      <TransactionsTableSelects dataTestId="transactions-table-selects" />
+      <Tabs class="gap-6" value={tab()} onChange={(v) => setTab(v === 'pending' ? 'pending' : 'recent')}>
+        <TabsList>
+          <TabsTrigger value="recent" data-testid="transactions-tab-recent">
+            Recent
+          </TabsTrigger>
+          <TabsTrigger value="pending" data-testid="transactions-tab-pending">
+            Pending
+          </TabsTrigger>
+        </TabsList>
 
-      <TransactionsTableListCard
-        cardTitle={data.cardTitle}
-        isLoadingCondition={data.isLoadingCondition}
-        paginatedData={data.paginatedData}
-        categoryColors={data.categoryColors}
-        mutatingTransactionId={cat.mutatingTransactionId}
-        openCategoryDialog={cat.openCategoryDialog}
-        openSplitDrawer={split.openSplitDrawer}
-      />
+        {/* Stays mounted on Pending: it hosts the filter URL sync, which must keep running. */}
+        <div hidden={tab() === 'pending'} data-testid="transactions-table-selects-wrapper">
+          <TransactionsTableSelects dataTestId="transactions-table-selects" />
+        </div>
 
-      <TransactionsTablePagination />
+        <TabsContent value="recent" class="space-y-6">
+          <TransactionsTableListCard
+            cardTitle={data.cardTitle}
+            isLoadingCondition={data.isLoadingCondition}
+            paginatedData={data.paginatedData}
+            categoryColors={data.categoryColors}
+            mutatingTransactionId={cat.mutatingTransactionId}
+            openCategoryDialog={cat.openCategoryDialog}
+            openSplitDrawer={split.openSplitDrawer}
+          />
 
-      <CategoryTreeSelectDialog
-        open={cat.categoryDialogOpen()}
-        onOpenChange={cat.setCategoryDialogOpen}
-        value={
-          typeof cat.categoryDialogTarget()?.budget_category === 'string'
-            ? (cat.categoryDialogTarget()!.budget_category as string)
-            : ''
-        }
-        onSelect={cat.handleCategorySelect}
-        subtitle={cat.categoryDialogTarget()?.memo || cat.categoryDialogTarget()?.description || undefined}
-      />
+          <TransactionsTablePagination />
 
-      <SplitBudgetCategoryDrawer
-        open={split.open() && splitTarget() != null}
-        splits={targetBudgetCategory()}
-        transactionAmount={targetAmount()}
-        transactionType={targetType()}
-        transactionDescription={splitTarget()?.description || splitTarget()?.memo || undefined}
-        transactionDate={splitTarget()?.date}
-        transactionCategory={targetCategoryLabel()}
-        timeframe={() => data.chartTimeFrame()}
-        date={() => data.chartDate()}
-        onSubmit={split.handleSubmit}
-        onCancel={split.closeSplitDrawer}
-        onClear={split.handleClear}
-        saving={split.saving()}
-        error={split.error()}
-      />
+          <CategoryTreeSelectDialog
+            open={cat.categoryDialogOpen()}
+            onOpenChange={cat.setCategoryDialogOpen}
+            value={
+              typeof cat.categoryDialogTarget()?.budget_category === 'string'
+                ? (cat.categoryDialogTarget()!.budget_category as string)
+                : ''
+            }
+            onSelect={cat.handleCategorySelect}
+            subtitle={
+              cat.categoryDialogTarget()?.memo || cat.categoryDialogTarget()?.description || undefined
+            }
+          />
+
+          <SplitBudgetCategoryDrawer
+            open={split.open() && splitTarget() != null}
+            splits={targetBudgetCategory()}
+            transactionAmount={targetAmount()}
+            transactionType={targetType()}
+            transactionDescription={splitTarget()?.description || splitTarget()?.memo || undefined}
+            transactionDate={splitTarget()?.date}
+            transactionCategory={targetCategoryLabel()}
+            timeframe={() => data.chartTimeFrame()}
+            date={() => data.chartDate()}
+            onSubmit={split.handleSubmit}
+            onCancel={split.closeSplitDrawer}
+            onClear={split.handleClear}
+            saving={split.saving()}
+            error={split.error()}
+          />
+        </TabsContent>
+
+        <TabsContent value="pending">
+          <PendingTransactionsTab />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
